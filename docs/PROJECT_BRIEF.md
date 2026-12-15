@@ -209,7 +209,19 @@ Mockups: "Inkcast Screens" canvas, frames starting "A ·" (the v1 frames are rej
 - **Arabic:** maths inside Arabic text is wrapped in `<bdi dir="ltr">` (or U+2066…U+2069 in
   strings). Arabic rows need more line height: test long Arabic lists.
 
+### Layout across devices (decided Dec 15)
+
+- **One board shape:** every lesson's board is 4:3 (800 × 600 grid). A lesson recorded on a
+  laptop looks the same on a portrait phone. The board is as large as the screen allows.
+- **Tools on the short side:** one navy tray, at the bottom in portrait and on the side in
+  landscape (laptop, tablet, phone on its side). Pen, eraser, one colour button that opens the
+  4 inks, undo, then the yellow record button. Fits a 360 px phone.
+- **Microphone:** a one-line "why" sheet before the browser's prompt (skipped if already
+  allowed), and a separate sheet that explains how to unblock it.
+
 ### Finger writing (decided Dec 8)
+
+Dec 15: only the Must below is built. The Should and Stretch items are cut for the hackathon (§12).
 
 - **Must:** stroke smoothing at capture + a minimum stroke width.
 - **Should:** "Write big" pad: a strip that shows a zoomed piece of the board; the teacher
@@ -239,12 +251,21 @@ Basic, universal topics so anyone understands them in seconds:
 At least one lesson also has a Hassaniya voice to show spoken-language support. 3–4 minutes each,
 2 checkpoints each, captions on every step.
 
+Dec 15: lesson 1 comes first and must be excellent (judges see it first). Its extra voices are
+recorded by me and added to the file directly; there is no re-voice screen. Lessons 2–3 only if
+time allows.
+
 ## 12. Scope
 
 | Tier | Features |
 | --- | --- |
-| **Must ship** | Record ink + voice, synced playback, step mode, captions, high contrast, crisp zoom, offline Library (PWA), share/import files |
-| **Should ship** | Checkpoints, multiple narration languages with RTL UI, Library organisation (subjects, series, continue watching), data saver, shape snapping + math symbols |
+Revised Dec 15 so everything in the demo video is built and polished:
+
+| Tier | Features |
+| --- | --- |
+| **Must ship** | Record ink + voice, synced playback, step mode, captions, high contrast, offline Library (PWA, flat list), share/import files, size reveal, checkpoints, language switch with RTL UI |
+| **Should ship** | Crisp pinch zoom, continue watching, data saver |
+| **Cut for the hackathon** | Re-voice screen (sample voices are added by hand), series, subject tabs, shape snapping, math symbols, Chalkboard theme, "Write big" pad, typed text, $P symbol matching |
 | **Stretch** | Student question pins, student notes layer, QR transfer between phones |
 | **Never** | Accounts, server, AI transcription/translation, camera/video, analytics |
 
@@ -254,7 +275,7 @@ works smoothly beats a big one that stutters in the demo.
 ## 13. Success for the hackathon (Ryze Hacks 2026, Dec 10–17)
 
 - Live link that installs and works in airplane mode.
-- 3 preloaded lessons, one with 2+ languages and 2 checkpoints.
+- 1 excellent preloaded lesson with 2+ languages and 2 checkpoints (more lessons if time allows).
 - Measured size: Inkcast vs screen video vs WhatsApp-compressed video.
 - Real quotes from 2–3 students and a teacher.
 - 3-minute demo video showing: the size reveal, a checkpoint, the language switch.

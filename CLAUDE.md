@@ -84,7 +84,9 @@ public/lessons/  sample lessons as .inkcast files (sample.inkcast = the built-in
 
 ## Current focus
 
-Update this line each morning: Dec 15: board canvas with smooth finger ink, then record + replay in sync.
+Update this line each morning: Dec 16: .inkcast format + round-trip tests, then Library, offline, deploy.
 
-Plan: Dec 15 board + record/replay · Dec 16 .inkcast format + tests, Library, offline, en/fr/ar, deploy ·
-Dec 17 sample lesson, design polish, video + write-up; feature freeze at 12:00 UTC.
+Plan: Dec 15 board + record/replay (done) · Dec 16 .inkcast format + tests, Library, offline, en/fr/ar,
+deploy, send link to testers in the evening · Dec 17 morning: record sample lesson voices, polish,
+accessibility pass; feature freeze at 12:00 UTC · Dec 17 afternoon: measurements, video, write-up.
+Scope cuts and the fixed 4:3 board: docs/PROJECT_BRIEF.md §9 "Layout across devices" and §12.
