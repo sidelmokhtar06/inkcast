@@ -4,6 +4,7 @@ import { DecodeError, decode, type DecodeErrorCode } from '../engine/format/deco
 import { VOICE_LANGS, fill, pick, t } from '../i18n';
 import { listLessons, saveLesson, type StoredLesson } from '../store/db';
 import { Icon } from '../ui/Icon';
+import { LangSwitch } from '../ui/LangSwitch';
 import { shareLesson } from '../ui/share';
 
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight';
@@ -17,7 +18,7 @@ const IMPORT_ERRORS: Record<DecodeErrorCode, Parameters<typeof t>[0]> = {
   'missing-audio': 'import.bad',
 };
 
-export function Library(props: { onRecord: () => void; onOpen: (id: string) => void }) {
+export function Library(props: { onRecord: () => void; onOpen: (id: string) => void; onAbout: () => void }) {
   const [items, setItems] = useState<StoredLesson[] | null>(null);
   const [message, setMessage] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
@@ -46,7 +47,10 @@ export function Library(props: { onRecord: () => void; onOpen: (id: string) => v
 
   return (
     <main class="mx-auto min-h-dvh max-w-2xl bg-desk px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))]">
-      <h1 class="text-3xl font-semibold">{t('library.title')}</h1>
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <h1 class="text-3xl font-semibold">{t('library.title')}</h1>
+        <LangSwitch />
+      </div>
       <p class="mt-1 text-muted">{fill(t('library.storage'), { size: totalMb })}</p>
 
       <div class="mt-6 flex flex-col gap-3 sm:flex-row">
@@ -123,6 +127,14 @@ export function Library(props: { onRecord: () => void; onOpen: (id: string) => v
           );
         })}
       </ul>
+
+      <button
+        type="button"
+        onClick={props.onAbout}
+        class={`mt-8 min-h-11 rounded-full px-2 font-semibold text-muted underline underline-offset-4 ${FOCUS}`}
+      >
+        {t('library.about')}
+      </button>
     </main>
   );
 }

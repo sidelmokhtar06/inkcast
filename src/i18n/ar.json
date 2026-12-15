@@ -62,5 +62,13 @@
   "subject.chemistry": "كيمياء",
   "subject.biology": "أحياء",
   "subject.other": "أخرى",
-  "size.mb": "{size} ميغابايت"
+  "size.mb": "{size} ميغابايت",
+  "welcome.watch": "شاهد درسًا",
+  "welcome.watchHint": "تعلّم على مهلك، حتى بدون إنترنت.",
+  "welcome.teach": "قدّم درسًا",
+  "welcome.teachHint": "اكتب وتكلّم. أرسله عبر واتساب.",
+  "welcome.size": "حبر هذه الصفحة: {size} كيلوبايت",
+  "welcome.replay": "اضغط على الصفحة لمشاهدتها مرة أخرى",
+  "library.about": "ما هو Inkcast؟",
+  "lang.label": "اللغة"
 }

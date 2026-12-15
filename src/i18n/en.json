@@ -62,5 +62,13 @@
   "subject.chemistry": "Chemistry",
   "subject.biology": "Biology",
   "subject.other": "Other",
-  "size.mb": "{size} MB"
+  "size.mb": "{size} MB",
+  "welcome.watch": "Watch a lesson",
+  "welcome.watchHint": "Learn at your own pace, even offline.",
+  "welcome.teach": "Teach a lesson",
+  "welcome.teachHint": "Write and talk. Send it on WhatsApp.",
+  "welcome.size": "This page of ink: {size} KB",
+  "welcome.replay": "Tap the page to watch it again",
+  "library.about": "What is Inkcast?",
+  "lang.label": "Language"
 }

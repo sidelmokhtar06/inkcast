@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Board } from './board';
 import type { TimedOp } from './format/types';
 import { boardAt, opEnd, pointsAt } from './playback';
@@ -82,5 +82,29 @@ describe('Recorder.log', () => {
     r.log({ kind: 'undo' }); // before recording starts, time is 0
     const ops = (r as unknown as { ops: TimedOp[] }).ops;
     expect(ops.map((o) => o.t)).toEqual([40, 0]);
+  });
+});
+
+describe('Playback, frame by frame', () => {
+  // A stand-in canvas: every drawing call is a no-op; we only watch what Playback asks to draw.
+  const ctx = new Proxy({}, { get: (target, key) => (key in target ? (target as never)[key] : () => {}) });
+  const canvas = { getContext: () => ctx, width: 100, height: 125, clientWidth: 100 } as unknown as HTMLCanvasElement;
+
+  it('draws every point of every stroke exactly once while playing forward', async () => {
+    const { Playback } = await import('./playback');
+    const { Renderer } = await import('./render');
+    const drawn = new Map<number[], number>(); // stroke points → how many points drawn so far
+    const spy = vi.spyOn(Renderer.prototype, 'drawRange').mockImplementation((s, from, to) => {
+      expect(from).toBe(drawn.get(s.points) ?? 0); // continues exactly where it stopped
+      drawn.set(s.points, to);
+    });
+    const ops: TimedOp[] = [
+      { t: 0, kind: 'stroke', color: 0, width: 8, points: [0, 0, 10, 0, 20, 0, 30, 0], times: [0, 20, 40, 60] },
+      { t: 100, kind: 'stroke', color: 0, width: 8, points: [0, 50, 40, 50, 80, 50], times: [100, 130, 160] },
+    ];
+    const p = new Playback(ops, canvas);
+    for (let t = 0; t <= 200; t += 16) p.render(t);
+    expect([...drawn.values()]).toEqual([4, 3]);
+    spy.mockRestore();
   });
 });

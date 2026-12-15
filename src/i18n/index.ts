@@ -35,8 +35,52 @@ export const VOICE_LANGS = [
   { code: 'mey', name: 'Hassaniya', short: 'HAS' },
 ] as const;
 
+export const UI_LANGS: Lang[] = ['en', 'fr', 'ar'];
+const STORE_KEY = 'inkcast.lang';
+const listeners = new Set<() => void>();
+
+/** The language the user picked wins; else the phone's first language we have; else English. */
+export function chooseLang(saved: string | null, phone: readonly string[]): Lang {
+  if (UI_LANGS.includes(saved as Lang)) return saved as Lang;
+  for (const tag of phone) {
+    const base = tag.toLowerCase().split('-')[0] as Lang;
+    if (UI_LANGS.includes(base)) return base;
+  }
+  return 'en';
+}
+
+/** Call once before the first render. */
+export function initLang(): void {
+  applyLang(chooseLang(readSaved(), navigator.languages ?? [navigator.language]));
+}
+
+/** The user picked a language: switch, remember it, and re-render whatever listens. */
+export function setLang(next: Lang): void {
+  applyLang(next);
+  try {
+    localStorage.setItem(STORE_KEY, next);
+  } catch {
+    // Private mode or storage blocked: the choice just won't survive a reload.
+  }
+  for (const fn of listeners) fn();
+}
+
+/** For useSyncExternalStore(subscribeLang, currentLang). */
+export function subscribeLang(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+function readSaved(): string | null {
+  try {
+    return localStorage.getItem(STORE_KEY);
+  } catch {
+    return null;
+  }
+}
+
 // Only the UI chrome flips in Arabic; the board stays LTR (it sets its own dir).
-export function applyLang(next: Lang): void {
+function applyLang(next: Lang): void {
   lang = next;
   document.documentElement.lang = next;
   document.documentElement.dir = next === 'ar' ? 'rtl' : 'ltr';

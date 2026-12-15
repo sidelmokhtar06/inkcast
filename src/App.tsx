@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { useSyncExternalStore } from 'preact/compat';
 import { decode } from './engine/format/decode';
 import type { Lesson } from './engine/format/types';
 import type { Take } from './engine/recorder';
@@ -6,18 +7,40 @@ import { Library } from './screens/Library';
 import { Replay } from './screens/Replay';
 import { Save } from './screens/Save';
 import { Studio } from './screens/Studio';
+import { Welcome } from './screens/Welcome';
+import { currentLang, subscribeLang } from './i18n';
 import { getLesson } from './store/db';
 
 type Screen =
+  | { name: 'welcome' }
   | { name: 'library' }
   | { name: 'studio' }
   | { name: 'save'; take: Take }
   | { name: 'play'; lesson: Lesson };
 
-// The app opens on the Library for now; it opens on the sample lesson once that exists.
+const WELCOMED = 'inkcast.welcomed';
+
+function seenWelcome(): boolean {
+  try {
+    return localStorage.getItem(WELCOMED) === '1';
+  } catch {
+    return false; // storage blocked: show the welcome, it's harmless
+  }
+}
+
+// First launch opens on the Welcome page; after that, straight to the Library.
 export function App() {
-  const [screen, setScreen] = useState<Screen>({ name: 'library' });
+  useSyncExternalStore(subscribeLang, currentLang); // re-render every screen when the language changes
+  const [screen, setScreen] = useState<Screen>(() => ({ name: seenWelcome() ? 'library' : 'welcome' }));
   const toLibrary = () => setScreen({ name: 'library' });
+  const leaveWelcome = (next: Screen) => {
+    try {
+      localStorage.setItem(WELCOMED, '1');
+    } catch {
+      // not remembered: the welcome shows again next time
+    }
+    setScreen(next);
+  };
 
   async function open(id: string) {
     const stored = await getLesson(id);
@@ -27,8 +50,18 @@ export function App() {
   }
 
   switch (screen.name) {
+    case 'welcome':
+      return (
+        <Welcome onWatch={() => leaveWelcome({ name: 'library' })} onTeach={() => leaveWelcome({ name: 'studio' })} />
+      );
     case 'library':
-      return <Library onRecord={() => setScreen({ name: 'studio' })} onOpen={(id) => void open(id)} />;
+      return (
+        <Library
+          onRecord={() => setScreen({ name: 'studio' })}
+          onOpen={(id) => void open(id)}
+          onAbout={() => setScreen({ name: 'welcome' })}
+        />
+      );
     case 'studio':
       return <Studio onDone={(take) => setScreen({ name: 'save', take })} onBack={toLibrary} />;
     case 'save':
