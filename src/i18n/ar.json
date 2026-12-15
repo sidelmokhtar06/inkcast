@@ -1,4 +1,13 @@
 {
   "app.name": "Inkcast",
-  "app.tagline": "دروس على السبورة بالصوت، بدون إنترنت."
+  "app.tagline": "دروس على السبورة بالصوت، بدون إنترنت.",
+  "studio.board": "السبورة",
+  "studio.tools": "الأدوات",
+  "studio.pen": "القلم",
+  "studio.eraser": "الممحاة",
+  "studio.undo": "تراجع",
+  "ink.graphite": "رصاصي",
+  "ink.red": "أحمر",
+  "ink.blue": "أزرق",
+  "ink.green": "أخضر"
 }

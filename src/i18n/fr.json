@@ -1,4 +1,13 @@
 {
   "app.name": "Inkcast",
-  "app.tagline": "Des leçons au tableau, avec la voix, hors ligne."
+  "app.tagline": "Des leçons au tableau, avec la voix, hors ligne.",
+  "studio.board": "Tableau",
+  "studio.tools": "Outils",
+  "studio.pen": "Stylo",
+  "studio.eraser": "Gomme",
+  "studio.undo": "Annuler",
+  "ink.graphite": "Graphite",
+  "ink.red": "Rouge",
+  "ink.blue": "Bleu",
+  "ink.green": "Vert"
 }

@@ -1,4 +1,13 @@
 {
   "app.name": "Inkcast",
-  "app.tagline": "Whiteboard lessons with voice, offline."
+  "app.tagline": "Whiteboard lessons with voice, offline.",
+  "studio.board": "Board",
+  "studio.tools": "Tools",
+  "studio.pen": "Pen",
+  "studio.eraser": "Eraser",
+  "studio.undo": "Undo",
+  "ink.graphite": "Graphite",
+  "ink.red": "Red",
+  "ink.blue": "Blue",
+  "ink.green": "Green"
 }

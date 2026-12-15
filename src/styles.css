@@ -6,10 +6,44 @@
   --color-desk: #F1EAD8;
   --color-navy: #1F2A44;
   --color-muted: #556070;
+  --color-rule: #D5E0EA;
+  --color-margin: #E8A39B;
+  --color-highlight: #F2C94C;
 }
 
 html, body {
   background: var(--color-desk);
   color: var(--color-navy);
   overscroll-behavior: none; /* no pull-to-refresh while drawing */
+}
+
+button {
+  touch-action: manipulation; /* no double-tap zoom delay on buttons */
+}
+
+/* The board is always 4:3 and as large as the free space allows (cq units = that space). */
+.board-fit {
+  container-type: size;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
+
+.board {
+  position: relative;
+  width: min(100cqw, 133.333cqh);
+  aspect-ratio: 4 / 3;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 2px 0 rgb(31 42 68 / 0.12);
+  background-color: var(--color-paper);
+  /* Red margin at x = 64 of 800 (8%) and a ruled line every 36 of 600 units (6% of the height).
+     Physical "to right" is fine here: the board is always LTR and never mirrors. */
+  background-image:
+    linear-gradient(to right, transparent 8%, var(--color-margin) 8%,
+      var(--color-margin) calc(8% + 2px), transparent calc(8% + 2px)),
+    linear-gradient(to bottom, transparent calc(100% - 1px), var(--color-rule) calc(100% - 1px));
+  background-size: 100% 100%, 100% 6%;
+  -webkit-touch-callout: none; /* no long-press menu while writing */
 }
