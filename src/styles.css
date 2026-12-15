@@ -1,0 +1,15 @@
+@import "tailwindcss";
+
+/* Direction A "notebook" colours (docs/PROJECT_BRIEF.md §9). */
+@theme {
+  --color-paper: #FBF7EC;
+  --color-desk: #F1EAD8;
+  --color-navy: #1F2A44;
+  --color-muted: #556070;
+}
+
+html, body {
+  background: var(--color-desk);
+  color: var(--color-navy);
+  overscroll-behavior: none; /* no pull-to-refresh while drawing */
+}
