@@ -1,19 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { StrokeSmoother, toBoard } from './capture';
 
-// A board shown at 400×300 CSS px, 10 px from the left and 20 px from the top.
-const rect = { left: 10, top: 20, width: 400, height: 300 };
+// A board shown at 400×500 CSS px (4:5), 10 px from the left and 20 px from the top.
+const rect = { left: 10, top: 20, width: 400, height: 500 };
 
 describe('toBoard', () => {
   it('maps the board corners and centre to grid × SCALE integers', () => {
     expect(toBoard(10, 20, rect)).toEqual([0, 0]);
-    expect(toBoard(410, 320, rect)).toEqual([1600, 1200]);
-    expect(toBoard(210, 170, rect)).toEqual([800, 600]);
+    expect(toBoard(410, 520, rect)).toEqual([2000, 2500]);
+    expect(toBoard(210, 270, rect)).toEqual([1000, 1250]);
   });
 
   it('gives the same point whatever size the board is shown at', () => {
-    const big = { left: 0, top: 0, width: 1200, height: 900 };
-    expect(toBoard(600, 450, big)).toEqual(toBoard(210, 170, rect));
+    const big = { left: 0, top: 0, width: 1200, height: 1500 };
+    expect(toBoard(600, 750, big)).toEqual(toBoard(210, 270, rect));
   });
 
   it('always returns integers', () => {
@@ -22,7 +22,7 @@ describe('toBoard', () => {
   });
 
   it('clamps points outside the board to its edge', () => {
-    expect(toBoard(-50, 999, rect)).toEqual([0, 1200]);
+    expect(toBoard(-50, 999, rect)).toEqual([0, 2500]);
   });
 });
 

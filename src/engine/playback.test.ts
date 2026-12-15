@@ -1,12 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { Stroke } from './board';
-import { pointsAt, visibleAt } from './playback';
-import { Recorder, type TimedOp } from './recorder';
-
-// A stroke whose points are drawn at the given times (x = index, y = 0).
-function stroke(id: number, times: number[]): Stroke {
-  return { id, color: 0, width: 8, points: times.flatMap((_, i) => [i, 0]), times };
-}
+import { Board } from './board';
+import type { TimedOp } from './format/types';
+import { boardAt, opEnd, pointsAt } from './playback';
+import { Recorder } from './recorder';
 
 describe('pointsAt', () => {
   it('counts the points drawn by time t', () => {
@@ -22,42 +18,69 @@ describe('pointsAt', () => {
   });
 });
 
-describe('visibleAt', () => {
-  const a = stroke(1, [0, 100, 200]);
-  const b = stroke(2, [1000, 1100]);
-  const ops: TimedOp[] = [
-    { t: 0, kind: 'stroke', stroke: a },
-    { t: 1000, kind: 'stroke', stroke: b },
-    { t: 2000, kind: 'remove', ids: [1] }, // erased
-    { t: 3000, kind: 'restore', ids: [1] }, // undo of the erase
-  ];
-  const ids = (t: number) => visibleAt(ops, t).map((s) => s.id);
+/**
+ * A teacher's session on a live board, logged like the recorder does (each op timed by its first
+ * point; undo by a given time). Returns the live board and the log.
+ */
+function session(): { live: Board; ops: TimedOp[] } {
+  const live = new Board();
+  const ops: TimedOp[] = [];
+  let undoAt = 0;
+  live.onOp = (op) => ops.push({ ...op, t: op.kind === 'undo' ? undoAt : op.times[0]! });
 
-  it('shows nothing before the first stroke starts', () => {
-    expect(visibleAt([{ t: 500, kind: 'stroke', stroke: stroke(1, [500]) }], 100)).toEqual([]);
+  live.addStroke(0, 12, [0, 500, 500, 500, 1000, 500, 1500, 500], [0, 100, 200, 300]); // a line
+  live.addStroke(1, 12, [700, 0, 700, 2000], [400, 500]); // crossing it
+  live.eraseStart(700, 500, 1000); // erase the crossing
+  live.eraseMove(700, 600, 1100);
+  live.eraseEnd();
+  undoAt = 1500;
+  live.undo(); // bring it back
+  live.eraseStart(200, 500, 2000); // erase a bit of the line instead
+  live.eraseMove(300, 500, 2100);
+  live.eraseEnd();
+  live.addStroke(2, 12, [100, 1000, 900, 1000], [3000, 3100]);
+  return { live, ops };
+}
+
+describe('replay = what the teacher saw', () => {
+  it('rebuilds the exact live board from the log (strokes, erases, undo)', () => {
+    const { live, ops } = session();
+    expect(boardAt(ops, Infinity).strokes).toEqual(live.strokes);
   });
 
-  it('cuts a stroke to the points drawn so far', () => {
-    const [s] = visibleAt(ops, 150);
-    expect(s!.points).toEqual([0, 0, 1, 0]);
-    expect(s!.times).toEqual([0, 100]);
+  it('shows a stroke cut to the points written so far', () => {
+    const { ops } = session();
+    const first = boardAt(ops, 150).strokes[0]!;
+    expect(first.points).toEqual([0, 500, 500, 500]);
   });
 
-  it('follows erase and undo', () => {
-    expect(ids(1500)).toEqual([1, 2]);
-    expect(ids(2500)).toEqual([2]);
-    expect(ids(3500)).toEqual([1, 2]); // back in its original layer order
+  it('shows an erase in progress as far as the eraser has gone', () => {
+    const { ops } = session();
+    // At 2050 the second erase has only its first point: it has cut at (200, 500), not yet (300, 500).
+    const mid = new Board();
+    mid.addStroke(0, 12, [0, 500, 500, 500, 1000, 500, 1500, 500], [0, 100, 200, 300]);
+    mid.addStroke(1, 12, [700, 0, 700, 2000], [400, 500]);
+    mid.eraseStart(700, 500, 1000);
+    mid.eraseMove(700, 600, 1100);
+    mid.eraseEnd();
+    mid.undo();
+    mid.eraseStart(200, 500, 2000);
+    mid.eraseEnd();
+    expect(boardAt(ops, 2050).strokes).toEqual(mid.strokes);
+  });
+
+  it('knows when each op is finished', () => {
+    const { ops } = session();
+    expect(ops.map(opEnd)).toEqual([300, 500, 1100, 1500, 2100, 3100]);
   });
 });
 
 describe('Recorder.log', () => {
   it('times a stroke by its first point, even though it is logged when the finger lifts', () => {
     const r = new Recorder();
-    const ops: TimedOp[] = [];
-    r.log({ kind: 'stroke', stroke: stroke(1, [40, 90]) });
-    r.log({ kind: 'remove', ids: [1] }); // before recording starts, time is 0
-    // Read the private log through the type the playback uses.
-    ops.push(...(r as unknown as { ops: TimedOp[] }).ops);
+    r.log({ kind: 'stroke', color: 0, width: 8, points: [0, 0, 5, 5], times: [40, 90] });
+    r.log({ kind: 'undo' }); // before recording starts, time is 0
+    const ops = (r as unknown as { ops: TimedOp[] }).ops;
     expect(ops.map((o) => o.t)).toEqual([40, 0]);
   });
 });

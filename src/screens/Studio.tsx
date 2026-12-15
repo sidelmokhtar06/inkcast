@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'preact/compat';
-import { BOARD_W, Board, SCALE } from '../engine/board';
+import { Board, SCALE } from '../engine/board';
 import { StrokeSmoother, attachCapture } from '../engine/capture';
 import { formatTime } from '../engine/clock';
 import { Recorder, micPermission, type RecorderState, type Take } from '../engine/recorder';
@@ -12,8 +12,7 @@ import { Icon } from '../ui/Icon';
 
 type Tool = 'pen' | 'eraser';
 
-const PEN_WIDTH = 4 * SCALE;
-const ERASER_CSS_RADIUS = 14; // finger-sized on screen, whatever size the board is drawn at
+const PEN_WIDTH = 6 * SCALE; // on the 1000-unit page: ~2 px on a 360 px phone, never a hairline
 const INK_NAMES = ['ink.graphite', 'ink.red', 'ink.blue', 'ink.green'] as const;
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight';
 
@@ -47,14 +46,17 @@ export function Studio(props: { onDone: (take: Take) => void; onBack: () => void
     let points: number[] = [];
     let times: number[] = [];
     let strokeColor = 0;
-    let eraserRadius = 0;
+    let erasing = false;
+    const showRing = () => renderer.setRing(board.eraserAt());
 
     const detach = attachCapture(canvas, {
       down(x, y) {
         setPaletteOpen(false);
         if (current.current.tool === 'eraser') {
-          eraserRadius = (ERASER_CSS_RADIUS * BOARD_W * SCALE) / canvas.clientWidth;
-          board.eraseAt(x, y, eraserRadius);
+          erasing = true;
+          board.eraseStart(x, y, recorder.time());
+          showRing();
+          renderer.requestRedraw();
           return;
         }
         strokeColor = current.current.color;
@@ -65,7 +67,13 @@ export function Studio(props: { onDone: (take: Take) => void; onBack: () => void
         renderer.beginLive(strokeColor, PEN_WIDTH, x, y);
       },
       move(x, y) {
-        if (!smoother) return board.eraseAt(x, y, eraserRadius);
+        if (erasing) {
+          board.eraseMove(x, y, recorder.time());
+          showRing();
+          renderer.requestRedraw(); // moves the ring even when nothing is cut
+          return;
+        }
+        if (!smoother) return;
         const p = smoother.push(x, y);
         if (!p) return;
         points.push(...p);
@@ -73,7 +81,14 @@ export function Studio(props: { onDone: (take: Take) => void; onBack: () => void
         renderer.extendLive(...p);
       },
       up() {
-        if (!smoother) return board.endErase();
+        if (erasing) {
+          erasing = false;
+          board.eraseEnd();
+          renderer.setRing(null);
+          renderer.requestRedraw();
+          return;
+        }
+        if (!smoother) return;
         const p = smoother.finish();
         if (p) {
           points.push(...p);

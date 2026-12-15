@@ -1,22 +1,21 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import type { Stroke } from '../board';
 import { DecodeError, decode } from './decode';
 import { encode, lessonFromTake, toRawEvents } from './encode';
 import type { Lesson, TimedOp } from './types';
 
-function stroke(id: number, pts: [number, number, number][]): Stroke {
-  return { id, color: id % 4, width: 8, points: pts.flatMap(([x, y]) => [x, y]), times: pts.map(([, , t]) => t) };
+function stroke(color: number, pts: [number, number, number][]): TimedOp {
+  const points = pts.flatMap(([x, y]) => [x, y]);
+  const times = pts.map(([, , t]) => t);
+  return { t: times[0]!, kind: 'stroke', color, width: 8, points, times };
 }
 
 function sampleLesson(): Lesson {
-  const a = stroke(1, [[100, 100, 0], [110, 105, 16], [130, 112, 33]]);
-  const b = stroke(2, [[800, 600, 1200]]); // a dot
   const ops: TimedOp[] = [
-    { t: 0, kind: 'stroke', stroke: a },
-    { t: 1200, kind: 'stroke', stroke: b },
-    { t: 2000, kind: 'remove', ids: [1] },
-    { t: 2500, kind: 'restore', ids: [1] },
+    stroke(1, [[100, 100, 0], [110, 105, 16], [130, 112, 33]]),
+    stroke(2, [[800, 600, 1200]]), // a dot
+    { t: 2000, kind: 'erase', r: 60, points: [110, 105, 120, 105], times: [2000, 2050] },
+    { t: 2500, kind: 'undo' },
   ];
   const audio = new Blob([new Uint8Array([1, 2, 3, 4, 5])], { type: 'audio/webm;codecs=opus' });
   return lessonFromTake(
@@ -62,7 +61,7 @@ describe('round trip', () => {
 
   it('stores points after the first as differences', () => {
     const [raw] = toRawEvents(sampleLesson().ops);
-    expect(raw).toEqual(['s', 1, 1, 8, [100, 100, 0, 10, 5, 16, 20, 7, 17]]);
+    expect(raw).toEqual(['s', 1, 8, [100, 100, 0, 10, 5, 16, 20, 7, 17]]);
   });
 
   it('marks Arabic voices right-to-left and names iPhone audio .m4a', () => {
@@ -84,7 +83,15 @@ describe('decode rejects bad files', () => {
   });
 
   it('a lesson from a newer Inkcast', async () => {
-    expect(codeOf(await tampered((m) => (m.version = 2)))).toBe('newer-version');
+    expect(codeOf(await tampered((m) => (m.version = 3)))).toBe('newer-version');
+  });
+
+  it('a version 1 file (never released)', async () => {
+    expect(codeOf(await tampered((m) => (m.version = 1)))).toBe('bad-manifest');
+  });
+
+  it('a board that is not the 4:5 page', async () => {
+    expect(codeOf(await tampered((m) => (m.board = { width: 800, height: 600, scale: 2 })))).toBe('bad-manifest');
   });
 
   it('an unknown subject', async () => {
@@ -104,27 +111,39 @@ describe('decode rejects bad files', () => {
   });
 
   it('a point off the board', async () => {
-    expect(codeOf(await tampered((_, ev) => (ev[0][4][0] = 99_999)))).toBe('bad-events');
+    expect(codeOf(await tampered((_, ev) => (ev[0][3][0] = 99_999)))).toBe('bad-events');
   });
 
-  it('a delta that walks off the board', async () => {
-    expect(codeOf(await tampered((_, ev) => (ev[0][4][3] = 1600)))).toBe('bad-events');
+  it('a difference that walks off the board', async () => {
+    expect(codeOf(await tampered((_, ev) => (ev[0][3][3] = 2000)))).toBe('bad-events');
   });
 
   it('time going backwards inside a stroke', async () => {
-    expect(codeOf(await tampered((_, ev) => (ev[0][4][5] = -5)))).toBe('bad-events');
+    expect(codeOf(await tampered((_, ev) => (ev[0][3][5] = -5)))).toBe('bad-events');
   });
 
   it('an ink colour outside the palette', async () => {
-    expect(codeOf(await tampered((_, ev) => (ev[0][2] = 9)))).toBe('bad-events');
+    expect(codeOf(await tampered((_, ev) => (ev[0][1] = 9)))).toBe('bad-events');
   });
 
-  it('erasing a stroke that does not exist', async () => {
-    expect(codeOf(await tampered((_, ev) => (ev[2][2] = [42])))).toBe('bad-events');
+  it('an eraser with no size', async () => {
+    expect(codeOf(await tampered((_, ev) => (ev[2][1] = 0)))).toBe('bad-events');
+  });
+
+  it('an eraser path off the board', async () => {
+    expect(codeOf(await tampered((_, ev) => (ev[2][2][1] = -1)))).toBe('bad-events');
+  });
+
+  it('events out of time order', async () => {
+    expect(codeOf(await tampered((_, ev) => (ev[3][1] = 100)))).toBe('bad-events');
   });
 
   it('an event after the end of the lesson', async () => {
     expect(codeOf(await tampered((_, ev) => (ev[3][1] = 99_000)))).toBe('bad-events');
+  });
+
+  it('an unknown event', async () => {
+    expect(codeOf(await tampered((_, ev) => ev.push(['x', 1])))).toBe('bad-events');
   });
 
   it('a missing voice file', async () => {
@@ -149,11 +168,11 @@ describe('size', () => {
       let y = 300 + Math.round(rand() * 200);
       const pts: [number, number, number][] = [];
       for (let i = 0; i < 40; i++) {
-        x = Math.min(1600, Math.max(0, x + Math.round(rand() * 6)));
-        y = Math.min(1200, Math.max(0, y + Math.round(rand() * 6)));
+        x = Math.min(2000, Math.max(0, x + Math.round(rand() * 6)));
+        y = Math.min(2500, Math.max(0, y + Math.round(rand() * 6)));
         pts.push([x, y, s * 2000 + i * 16]);
       }
-      ops.push({ t: s * 2000, kind: 'stroke', stroke: stroke(s + 1, pts) });
+      ops.push(stroke(s % 4, pts));
     }
     const lesson = lessonFromTake(
       { ops, audio: new Blob([], { type: 'audio/webm' }), duration: 600_000, steps: [0] },

@@ -24,7 +24,7 @@ button {
   touch-action: manipulation; /* no double-tap zoom delay on buttons */
 }
 
-/* The board is always 4:3 and as large as the free space allows (cq units = that space). */
+/* The board is always a 4:5 page and as large as the free space allows (cq units = that space). */
 .board-fit {
   container-type: size;
   display: grid;
@@ -35,18 +35,18 @@ button {
 
 .board {
   position: relative;
-  width: min(100cqw, 133.333cqh);
-  aspect-ratio: 4 / 3;
+  width: min(100cqw, 80cqh);
+  aspect-ratio: 4 / 5;
   border-radius: 12px;
   overflow: hidden;
   box-shadow: 0 2px 0 rgb(31 42 68 / 0.12);
   background-color: var(--color-paper);
-  /* Red margin at x = 64 of 800 (8%) and a ruled line every 36 of 600 units (6% of the height).
+  /* Red margin at x = 80 of 1000 (8%) and a ruled line every 50 of 1250 units (4% of the height).
      Physical "to right" is fine here: the board is always LTR and never mirrors. */
   background-image:
     linear-gradient(to right, transparent 8%, var(--color-margin) 8%,
       var(--color-margin) calc(8% + 2px), transparent calc(8% + 2px)),
     linear-gradient(to bottom, transparent calc(100% - 1px), var(--color-rule) calc(100% - 1px));
-  background-size: 100% 100%, 100% 6%;
+  background-size: 100% 100%, 100% 4%;
   -webkit-touch-callout: none; /* no long-press menu while writing */
 }

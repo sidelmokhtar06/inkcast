@@ -1,5 +1,5 @@
 import { strFromU8, unzipSync } from 'fflate';
-import { BOARD_H, BOARD_W, SCALE, type Stroke } from '../board';
+import { BOARD_H, BOARD_W, SCALE } from '../board';
 import {
   FORMAT,
   PALETTE_SIZE,
@@ -71,6 +71,7 @@ export function decode(bytes: Uint8Array): Lesson {
   if (!isObj(raw) || raw.format !== FORMAT) fail('not-inkcast', 'not an Inkcast manifest');
   if (!isInt(raw.version, 1, Infinity)) fail('bad-manifest', 'version');
   if (raw.version > VERSION) fail('newer-version', `version ${raw.version}`);
+  if (raw.version < VERSION) fail('bad-manifest', `old version ${raw.version}`); // v1 was never released
   const manifest = readManifest(raw);
 
   const eventsBytes = files['events.json'];
@@ -94,7 +95,7 @@ export function decode(bytes: Uint8Array): Lesson {
 function readManifest(m: Record<string, unknown>): Manifest {
   const duration = int(m.duration, 0, MAX_DURATION, 'duration');
 
-  // v1 boards are always 800 × 600 on a ×2 grid (the fixed 4:3 board).
+  // Boards are always the fixed 4:5 page: 1000 × 1250 on a ×2 grid.
   const b = m.board;
   if (!isObj(b) || b.width !== BOARD_W || b.height !== BOARD_H || b.scale !== SCALE) bad('board');
 
@@ -170,56 +171,52 @@ function readCheckpoint(c: unknown, duration: number): Checkpoint {
 
 function readEvents(raw: unknown, duration: number): TimedOp[] {
   if (!Array.isArray(raw) || raw.length > MAX_EVENTS) fail('bad-events', 'not a list');
-  const maxX = BOARD_W * SCALE;
-  const maxY = BOARD_H * SCALE;
-  const known = new Set<number>();
   const ops: TimedOp[] = [];
   let lastT = 0;
   let totalPoints = 0;
 
+  // A path is [x0, y0, t0, dx, dy, dt, …]: undo the differences, checking every point stays on the
+  // board and time never goes back.
+  const readPath = (flat: unknown) => {
+    if (!Array.isArray(flat) || flat.length < 3 || flat.length % 3 !== 0) fail('bad-events', 'path');
+    totalPoints += flat.length / 3;
+    if (totalPoints > MAX_POINTS) fail('too-big', 'too many points');
+    const maxX = BOARD_W * SCALE;
+    const maxY = BOARD_H * SCALE;
+    const points: number[] = [];
+    const times: number[] = [];
+    let x = 0;
+    let y = 0;
+    let t = 0;
+    for (let i = 0; i < flat.length; i += 3) {
+      const first = i === 0;
+      x = (first ? 0 : x) + evInt(flat[i], first ? 0 : -maxX, maxX, 'x');
+      y = (first ? 0 : y) + evInt(flat[i + 1], first ? 0 : -maxY, maxY, 'y');
+      t = (first ? 0 : t) + evInt(flat[i + 2], 0, duration, 'time');
+      if (x < 0 || x > maxX || y < 0 || y > maxY) fail('bad-events', 'point off the board');
+      if (t > duration) fail('bad-events', 'point after the end');
+      points.push(x, y);
+      times.push(t);
+    }
+    if (times[0]! < lastT) fail('bad-events', 'events out of order');
+    lastT = times[0]!;
+    return { points, times };
+  };
+
   for (const e of raw) {
     if (!Array.isArray(e)) fail('bad-events', 'event');
-    if (e[0] === 's' && e.length === 5) {
-      const id = evInt(e[1], 1, 1e7, 'stroke id');
-      if (known.has(id)) fail('bad-events', 'duplicate stroke id');
-      const flat = e[4];
-      if (!Array.isArray(flat) || flat.length < 3 || flat.length % 3 !== 0) fail('bad-events', 'points');
-      totalPoints += flat.length / 3;
-      if (totalPoints > MAX_POINTS) fail('too-big', 'too many points');
-      // Undo the differences, checking every point stays on the board and time never goes back.
-      const points: number[] = [];
-      const times: number[] = [];
-      let x = 0;
-      let y = 0;
-      let t = 0;
-      for (let i = 0; i < flat.length; i += 3) {
-        const first = i === 0;
-        x = (first ? 0 : x) + evInt(flat[i], first ? 0 : -maxX, maxX, 'x');
-        y = (first ? 0 : y) + evInt(flat[i + 1], first ? 0 : -maxY, maxY, 'y');
-        t = (first ? 0 : t) + evInt(flat[i + 2], 0, duration, 'time');
-        if (x < 0 || x > maxX || y < 0 || y > maxY) fail('bad-events', 'point off the board');
-        if (t > duration) fail('bad-events', 'point after the end');
-        points.push(x, y);
-        times.push(t);
-      }
-      const stroke: Stroke = {
-        id,
-        color: evInt(e[2], 0, PALETTE_SIZE - 1, 'color'),
-        width: evInt(e[3], 1, 100, 'width'),
-        points,
-        times,
-      };
-      if (times[0]! < lastT) fail('bad-events', 'events out of order');
-      lastT = times[0]!;
-      known.add(id);
-      ops.push({ t: lastT, kind: 'stroke', stroke });
-    } else if ((e[0] === 'rm' || e[0] === 'rs') && e.length === 3) {
-      const t = evInt(e[1], lastT, duration, 'event time');
-      if (!Array.isArray(e[2]) || e[2].length === 0 || e[2].length > 10_000) fail('bad-events', 'ids');
-      const ids = e[2].map((id) => evInt(id, 1, 1e7, 'id'));
-      if (ids.some((id) => !known.has(id))) fail('bad-events', 'unknown stroke id');
-      lastT = t;
-      ops.push({ t, kind: e[0] === 'rm' ? 'remove' : 'restore', ids });
+    if (e[0] === 's' && e.length === 4) {
+      const color = evInt(e[1], 0, PALETTE_SIZE - 1, 'color');
+      const width = evInt(e[2], 1, 100, 'width');
+      const path = readPath(e[3]);
+      ops.push({ t: path.times[0]!, kind: 'stroke', color, width, ...path });
+    } else if (e[0] === 'e' && e.length === 3) {
+      const r = evInt(e[1], 1, 500, 'eraser radius');
+      const path = readPath(e[2]);
+      ops.push({ t: path.times[0]!, kind: 'erase', r, ...path });
+    } else if (e[0] === 'u' && e.length === 2) {
+      lastT = evInt(e[1], lastT, duration, 'undo time');
+      ops.push({ t: lastT, kind: 'undo' });
     } else {
       fail('bad-events', 'unknown event');
     }

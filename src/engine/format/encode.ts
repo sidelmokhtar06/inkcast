@@ -5,18 +5,22 @@ import { FORMAT, VERSION, type Lesson, type RawEvent, type Subject, type TimedOp
 // Languages written right to left (Hassaniya, "mey", is written in Arabic script).
 const RTL = new Set(['ar', 'mey', 'fa', 'he', 'ur']);
 
-/** Ops → compact events.json tuples; each point after the first is stored as a difference. */
+/** Ops → compact events.json tuples (see types.ts). */
 export function toRawEvents(ops: TimedOp[]): RawEvent[] {
   return ops.map((op): RawEvent => {
-    if (op.kind === 'remove') return ['rm', op.t, op.ids];
-    if (op.kind === 'restore') return ['rs', op.t, op.ids];
-    const { id, color, width, points, times } = op.stroke;
-    const flat: number[] = [points[0]!, points[1]!, times[0]!];
-    for (let i = 1; i < times.length; i++) {
-      flat.push(points[2 * i]! - points[2 * i - 2]!, points[2 * i + 1]! - points[2 * i - 1]!, times[i]! - times[i - 1]!);
-    }
-    return ['s', id, color, width, flat];
+    if (op.kind === 'undo') return ['u', op.t];
+    if (op.kind === 'erase') return ['e', op.r, toPath(op.points, op.times)];
+    return ['s', op.color, op.width, toPath(op.points, op.times)];
   });
+}
+
+/** [x0, y0, t0, dx, dy, dt, …]: each point after the first as the difference from the one before. */
+function toPath(points: number[], times: number[]): number[] {
+  const flat: number[] = [points[0]!, points[1]!, times[0]!];
+  for (let i = 1; i < times.length; i++) {
+    flat.push(points[2 * i]! - points[2 * i - 2]!, points[2 * i + 1]! - points[2 * i - 1]!, times[i]! - times[i - 1]!);
+  }
+  return flat;
 }
 
 /** Lesson → .inkcast bytes (a zip). */

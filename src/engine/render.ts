@@ -5,6 +5,11 @@ export const PALETTE = ['#2B2B2B', '#C8423B', '#2F5DA8', '#2E7D5B'] as const;
 
 // Lines never get thinner than this on screen (CSS px), so writing stays readable on small phones.
 const MIN_CSS_WIDTH = 1.5;
+// The eraser ring is UI, not ink, so it isn't a palette colour: navy, the app's text colour.
+const RING_COLOR = '#1F2A44';
+
+type Ink = Pick<Stroke, 'color' | 'width' | 'points'>;
+type Ring = { x: number; y: number; r: number } | null;
 
 interface Live {
   color: number;
@@ -21,6 +26,7 @@ export class Renderer {
   private frame = 0;
   private needFull = false;
   private live: Live | null = null;
+  private ring: Ring = null;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -60,6 +66,11 @@ export class Renderer {
     this.schedule();
   }
 
+  /** Show (or hide, with null) the eraser ring. Takes effect on the next full redraw. */
+  setRing(ring: Ring): void {
+    this.ring = ring;
+  }
+
   endLive(): void {
     this.live = null; // the finished stroke is now in the board; its redraw request draws it
   }
@@ -79,7 +90,7 @@ export class Renderer {
   };
 
   /** Draws points [from, to) of a stroke on top of what is there (playback). */
-  drawRange(s: Stroke, from: number, to: number, finished: boolean): void {
+  drawRange(s: Ink, from: number, to: number, finished: boolean): void {
     this.drawSegments(s.color, s.width, s.points, from, to, finished);
   }
 
@@ -93,6 +104,18 @@ export class Renderer {
       this.live.drawn = 0;
       this.drawLiveTail(this.live);
     }
+    if (this.ring) this.drawRing(this.ring);
+  }
+
+  /** A thin circle showing how big the eraser is, under the finger. */
+  private drawRing({ x, y, r }: NonNullable<Ring>): void {
+    const { ctx, k } = this;
+    ctx.setTransform(k, 0, 0, k, 0, 0);
+    ctx.lineWidth = this.minWidth / k;
+    ctx.strokeStyle = RING_COLOR;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.stroke();
   }
 
   /** A full stroke: a curve through the midpoints between samples (no corners from finger jitter). */

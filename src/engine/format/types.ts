@@ -7,10 +7,8 @@
 //   audio/<lang>.webm one voice per language (.m4a when recorded on an iPhone)
 // Events come before audio in the zip, so ink can show before the voice has loaded.
 
-import type { Stroke } from '../board';
-
 export const FORMAT = 'inkcast';
-export const VERSION = 1;
+export const VERSION = 2; // v2 (Dec 15): 4:5 portrait board, eraser paths, undo events
 export const PALETTE_SIZE = 4; // ink indices 0–3: graphite, red, blue, green (themes remap them)
 
 export const SUBJECTS = ['maths', 'physics', 'chemistry', 'biology', 'other'] as const;
@@ -20,8 +18,8 @@ export type Subject = (typeof SUBJECTS)[number];
 export type Localized = Record<string, string>;
 
 export interface BoardSpec {
-  width: number; // grid units (800)
-  height: number; // grid units (600)
+  width: number; // grid units (1000)
+  height: number; // grid units (1250): a 4:5 portrait page, the same on every device
   scale: number; // event coordinates are integers on grid × scale (2)
 }
 
@@ -64,20 +62,26 @@ export interface Manifest {
 }
 
 // events.json: compact tuples, because a 10-minute lesson has tens of thousands of points.
-//   ["s", id, color, width, [x0, y0, t0, dx, dy, dt, …]]  stroke; points and times after the
-//                                                        first are differences from the previous one
-//   ["rm", t, [ids]]                                      strokes erased (or a stroke undone)
-//   ["rs", t, [ids]]                                      strokes restored (an erase undone)
-export type RawStroke = ['s', number, number, number, number[]];
-export type RawRemove = ['rm', number, number[]];
-export type RawRestore = ['rs', number, number[]];
-export type RawEvent = RawStroke | RawRemove | RawRestore;
+// A path is [x0, y0, t0, dx, dy, dt, …]: every point after the first is the difference from the
+// previous one (small numbers zip well).
+//   ["s", color, width, path]  a stroke
+//   ["e", radius, path]        an eraser drag: the path of its centre. Playback runs the same
+//                              cutting code over it, so the result is exactly what the teacher saw.
+//   ["u", t]                   undo of the last stroke or eraser drag
+// Strokes get their ids (1, 2, 3…) by replaying the events in order, so ids aren't stored.
+export type RawStroke = ['s', number, number, number[]];
+export type RawErase = ['e', number, number[]];
+export type RawUndo = ['u', number];
+export type RawEvent = RawStroke | RawErase | RawUndo;
 
-/** A board change with the lesson time (ms) it happens at. This is what playback reads. */
-export type TimedOp =
-  | { t: number; kind: 'stroke'; stroke: Stroke }
-  | { t: number; kind: 'remove'; ids: number[] }
-  | { t: number; kind: 'restore'; ids: number[] };
+/** One change to the board, as the teacher made it. Replaying these on an empty board rebuilds it. */
+export type BoardOp =
+  | { kind: 'stroke'; color: number; width: number; points: number[]; times: number[] }
+  | { kind: 'erase'; r: number; points: number[]; times: number[] }
+  | { kind: 'undo' };
+
+/** A board change with the lesson time (ms) it starts at. This is what playback reads. */
+export type TimedOp = BoardOp & { t: number };
 
 /** A lesson in memory: what encode() writes and decode() returns. */
 export interface Lesson {

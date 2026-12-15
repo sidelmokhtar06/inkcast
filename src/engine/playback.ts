@@ -1,8 +1,8 @@
-import type { Stroke } from './board';
-import type { TimedOp } from './recorder';
+import { Board, type Stroke } from './board';
+import type { BoardOp, TimedOp } from './format/types';
 import { Renderer } from './render';
 
-/** How many of a stroke's points are drawn by time t. `times` is sorted, so binary search. */
+/** How many of a path's points are drawn by time t. `times` is sorted, so binary search. */
 export function pointsAt(times: number[], t: number): number {
   let lo = 0;
   let hi = times.length;
@@ -14,41 +14,39 @@ export function pointsAt(times: number[], t: number): number {
   return lo;
 }
 
-/** The board at time t: strokes still on it, each cut to the points drawn so far, in layer order. */
-export function visibleAt(ops: TimedOp[], t: number): Stroke[] {
-  const byId = new Map<number, Stroke>();
-  const alive = new Set<number>();
+/** When an op is finished: its last point, or at once for undo. */
+export function opEnd(op: TimedOp): number {
+  return op.kind === 'undo' ? op.t : op.times[op.times.length - 1]!;
+}
+
+/** The part of an op done by time t: a stroke or eraser path cut to the points made so far. */
+export function opUntil(op: TimedOp, t: number): BoardOp {
+  if (op.kind === 'undo') return op;
+  const n = pointsAt(op.times, t);
+  return { ...op, points: op.points.slice(0, 2 * n), times: op.times.slice(0, n) };
+}
+
+/** The board at time t, rebuilt from scratch (used by the tests; Playback does it incrementally). */
+export function boardAt(ops: TimedOp[], t: number): Board {
+  const b = new Board();
   for (const op of ops) {
     if (op.t > t) break;
-    if (op.kind === 'stroke') {
-      byId.set(op.stroke.id, op.stroke);
-      alive.add(op.stroke.id);
-    } else if (op.kind === 'remove') {
-      for (const id of op.ids) alive.delete(id);
-    } else {
-      for (const id of op.ids) alive.add(id);
-    }
+    b.apply(opEnd(op) <= t ? op : opUntil(op, t));
   }
-  return [...alive]
-    .sort((a, b) => a - b)
-    .map((id) => {
-      const s = byId.get(id)!;
-      const n = pointsAt(s.times, t);
-      if (n === s.times.length) return s;
-      return { ...s, points: s.points.slice(0, 2 * n), times: s.times.slice(0, n) };
-    });
+  return b;
 }
 
 /**
- * Draws the board for a given time. Moving forward only draws the new bits of ink;
- * seeking back, an erase or an undo redraws the whole board.
+ * Draws the board for a given time. Moving forward only draws the new bits of ink; seeking back,
+ * an erase or an undo redraws the whole board.
  */
 export class Playback {
   private renderer: Renderer;
+  private base = new Board(); // every op finished by time `t`
+  private next = 0; // first op not in `base`
   private t = 0;
-  private next = 0; // first op not applied yet
   private shown: Stroke[] = []; // what a full redraw draws
-  private growing: { s: Stroke; n: number }[] = []; // strokes not fully drawn yet
+  private live: { op: TimedOp; drawn: number } | null = null; // stroke being written, drawn bit by bit
 
   constructor(
     private ops: TimedOp[],
@@ -58,50 +56,72 @@ export class Playback {
   }
 
   resize(): void {
-    this.shown = visibleAt(this.ops, this.t);
     this.renderer.resize();
+    this.drawFull(this.t);
   }
 
   render(t: number): void {
-    if (t < this.t || this.editBefore(t)) return this.full(t);
-    while (this.next < this.ops.length && this.ops[this.next]!.t <= t) {
+    let full = false;
+    if (t < this.t) {
+      this.base = new Board();
+      this.next = 0;
+      full = true;
+    }
+    this.t = t;
+
+    // Ops finished by now go into the base board.
+    const finished: { op: TimedOp; stroke: Stroke }[] = [];
+    while (this.next < this.ops.length && opEnd(this.ops[this.next]!) <= t) {
       const op = this.ops[this.next++]!;
-      if (op.kind === 'stroke') this.growing.push({ s: op.stroke, n: 0 });
+      this.base.apply(op);
+      if (op.kind === 'stroke') finished.push({ op, stroke: this.base.strokes[this.base.strokes.length - 1]! });
+      else full = true; // an erase or undo changes what's already drawn
     }
-    for (const g of this.growing) {
-      const n = pointsAt(g.s.times, t);
-      if (n > g.n) this.renderer.drawRange(g.s, g.n, n, n === g.s.times.length);
-      g.n = n;
-    }
-    this.growing = this.growing.filter((g) => g.n < g.s.times.length);
-    this.t = t;
-  }
+    const cur = this.current();
+    if (full || cur?.kind === 'erase') return this.drawFull(t);
 
-  /** True if an erase or undo happens between the last drawn time and t. */
-  private editBefore(t: number): boolean {
-    for (let i = this.next; i < this.ops.length && this.ops[i]!.t <= t; i++) {
-      if (this.ops[i]!.kind !== 'stroke') return true;
+    // Only new ink: finish strokes that completed, then extend the one being written.
+    for (const { op, stroke } of finished) {
+      const from = this.live?.op === op ? this.live.drawn : 0;
+      this.renderer.drawRange(stroke, from, stroke.times.length, true);
+      if (this.live?.op === op) this.live = null;
     }
-    return false;
-  }
-
-  private full(t: number): void {
-    this.t = t;
-    this.shown = visibleAt(this.ops, t);
-    this.next = this.ops.findIndex((op) => op.t > t);
-    if (this.next === -1) this.next = this.ops.length;
-    // Partly drawn strokes (still on the board) keep growing from where the full redraw left them.
-    const onBoard = new Set(this.shown.map((s) => s.id));
-    this.growing = [];
-    for (const op of this.ops.slice(0, this.next)) {
-      if (op.kind !== 'stroke' || !onBoard.has(op.stroke.id)) continue;
-      const n = pointsAt(op.stroke.times, t);
-      if (n < op.stroke.times.length) this.growing.push({ s: op.stroke, n });
+    if (cur?.kind === 'stroke') {
+      if (this.live?.op !== cur) this.live = { op: cur, drawn: 0 };
+      const n = pointsAt(cur.times, t);
+      if (n > this.live.drawn) this.renderer.drawRange(cur, this.live.drawn, n, false);
+      this.live.drawn = n;
     }
-    this.renderer.drawAll();
   }
 
   destroy(): void {
     this.renderer.destroy();
+  }
+
+  /** The op in progress at time t (at most one: the teacher only uses one finger at a time). */
+  private current(): TimedOp | null {
+    const op = this.ops[this.next];
+    return op && op.t <= this.t ? op : null;
+  }
+
+  private drawFull(t: number): void {
+    const cur = this.current();
+    let view = this.base;
+    if (cur) {
+      // Show the op in progress on a copy, so the base board stays "finished ops only".
+      view = this.base.clone();
+      if (cur.kind === 'erase') {
+        // Leave the drag open so the board knows where the eraser is (for its ring).
+        const part = opUntil(cur, t) as Extract<BoardOp, { kind: 'erase' }>;
+        view.eraseStart(part.points[0]!, part.points[1]!, part.times[0]!, part.r);
+        for (let i = 2; i < part.points.length; i += 2) view.eraseMove(part.points[i]!, part.points[i + 1]!, 0);
+      } else {
+        view.apply(opUntil(cur, t));
+      }
+    }
+    this.shown = view.strokes;
+    this.renderer.setRing(view.eraserAt());
+    this.live = cur?.kind === 'stroke' ? { op: cur, drawn: pointsAt(cur.times, t) } : null;
+    this.renderer.drawAll();
   }
 }

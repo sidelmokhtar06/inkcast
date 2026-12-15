@@ -1,7 +1,6 @@
 import fixWebmDuration from 'fix-webm-duration';
-import type { BoardOp } from './board';
 import { RecordingClock } from './clock';
-import type { TimedOp } from './format/types';
+import type { BoardOp, TimedOp } from './format/types';
 
 export type { TimedOp };
 
@@ -54,9 +53,9 @@ export class Recorder {
   /** Current recording time in ms. Before the first start this is 0, so early ink shows at once. */
   readonly time = (): number => this.clock.elapsed(performance.now());
 
-  /** Board ops go here. A stroke is logged when the finger lifts, but it is timed by its first point. */
+  /** Board ops go here. A stroke or eraser drag is logged when the finger lifts, but timed by its first point. */
   readonly log = (op: BoardOp): void => {
-    const t = op.kind === 'stroke' ? (op.stroke.times[0] ?? 0) : this.time();
+    const t = op.kind === 'undo' ? this.time() : (op.times[0] ?? 0);
     this.ops.push({ ...op, t });
   };
 
