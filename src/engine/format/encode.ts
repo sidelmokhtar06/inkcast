@@ -1,0 +1,83 @@
+import { strToU8, zipSync, type Zippable } from 'fflate';
+import { BOARD_H, BOARD_W, SCALE } from '../board';
+import { FORMAT, VERSION, type Lesson, type RawEvent, type Subject, type TimedOp } from './types';
+
+// Languages written right to left (Hassaniya, "mey", is written in Arabic script).
+const RTL = new Set(['ar', 'mey', 'fa', 'he', 'ur']);
+
+/** Ops → compact events.json tuples; each point after the first is stored as a difference. */
+export function toRawEvents(ops: TimedOp[]): RawEvent[] {
+  return ops.map((op): RawEvent => {
+    if (op.kind === 'remove') return ['rm', op.t, op.ids];
+    if (op.kind === 'restore') return ['rs', op.t, op.ids];
+    const { id, color, width, points, times } = op.stroke;
+    const flat: number[] = [points[0]!, points[1]!, times[0]!];
+    for (let i = 1; i < times.length; i++) {
+      flat.push(points[2 * i]! - points[2 * i - 2]!, points[2 * i + 1]! - points[2 * i - 1]!, times[i]! - times[i - 1]!);
+    }
+    return ['s', id, color, width, flat];
+  });
+}
+
+/** Lesson → .inkcast bytes (a zip). */
+export async function encode(lesson: Lesson): Promise<Uint8Array> {
+  // Insertion order is zip order: manifest and events first, so ink can show before the voice loads.
+  const files: Zippable = {
+    'manifest.json': strToU8(JSON.stringify(lesson.manifest)),
+    'events.json': strToU8(JSON.stringify(toRawEvents(lesson.ops))),
+  };
+  for (const track of lesson.manifest.tracks) {
+    const blob = lesson.audio[track.file];
+    if (!blob) throw new Error(`No audio for ${track.file}`);
+    // The voice is already compressed: store it as is (level 0), zipping it again gains nothing.
+    files[track.file] = [new Uint8Array(await blob.arrayBuffer()), { level: 0 }];
+  }
+  return zipSync(files, { level: 9 });
+}
+
+/** A freshly recorded take + what the teacher typed on the Save screen → a lesson. */
+export function lessonFromTake(
+  take: { ops: TimedOp[]; audio: Blob; duration: number; steps: number[] },
+  info: { title: string; subject: Subject; lang: string; teacher?: string; level?: string },
+): Lesson {
+  const ext = take.audio.type.includes('mp4') ? 'm4a' : take.audio.type.includes('ogg') ? 'ogg' : 'webm';
+  const file = `audio/${info.lang}.${ext}`;
+  return {
+    manifest: {
+      format: FORMAT,
+      version: VERSION,
+      id: newId(),
+      title: { [info.lang]: info.title },
+      subject: info.subject,
+      ...(info.level ? { level: info.level } : {}),
+      ...(info.teacher ? { teacher: info.teacher } : {}),
+      board: { width: BOARD_W, height: BOARD_H, scale: SCALE },
+      duration: take.duration,
+      steps: take.steps,
+      captions: {},
+      tracks: [
+        {
+          lang: info.lang,
+          dir: RTL.has(info.lang.split('-')[0]!) ? 'rtl' : 'ltr',
+          file,
+          mime: take.audio.type,
+          bytes: take.audio.size,
+          duration: take.duration,
+          timeMap: [
+            [0, 0],
+            [take.duration, take.duration],
+          ],
+        },
+      ],
+      checkpoints: [],
+    },
+    ops: take.ops,
+    audio: { [file]: take.audio },
+  };
+}
+
+/** Random id. crypto.randomUUID only exists on https pages, so fall back for the LAN dev server. */
+function newId(): string {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+}

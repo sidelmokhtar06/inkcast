@@ -1,18 +1,16 @@
 import fixWebmDuration from 'fix-webm-duration';
-import type { BoardOp, Stroke } from './board';
+import type { BoardOp } from './board';
 import { RecordingClock } from './clock';
+import type { TimedOp } from './format/types';
 
-/** A board change with the recording time (ms) it happened at. */
-export type TimedOp =
-  | { t: number; kind: 'stroke'; stroke: Stroke }
-  | { t: number; kind: 'remove'; ids: number[] }
-  | { t: number; kind: 'restore'; ids: number[] };
+export type { TimedOp };
 
 /** One finished recording: ink ops in time order + the voice. */
 export interface Take {
   ops: TimedOp[];
   audio: Blob;
   duration: number; // ms
+  steps: number[]; // step start times: 0, then each pause
 }
 
 export type RecorderState =
@@ -50,6 +48,7 @@ export class Recorder {
   private mr: MediaRecorder | null = null;
   private chunks: Blob[] = [];
   private ops: TimedOp[] = [];
+  private steps: number[] = [0];
   private listeners = new Set<() => void>();
 
   /** Current recording time in ms. Before the first start this is 0, so early ink shows at once. */
@@ -89,6 +88,9 @@ export class Recorder {
     });
     mr.addEventListener('pause', () => {
       this.clock.pause(performance.now());
+      // Each pause starts a new step: teachers pause between ideas anyway.
+      const t = this.time();
+      if (t > this.steps[this.steps.length - 1]!) this.steps.push(t);
       this.set('paused');
     });
     mr.addEventListener('resume', () => {
@@ -126,8 +128,9 @@ export class Recorder {
           // Chrome writes WebM without a duration, so players can't seek it. Patch it in.
           if (audio.type.includes('webm')) audio = await fixWebmDuration(audio, duration, { logger: false });
           const ops = [...this.ops].sort((a, b) => a.t - b.t); // stable: same-time ops keep their order
+          const steps = this.steps.filter((s) => s === 0 || s < duration); // no empty last step
           this.set('idle');
-          resolve({ ops, audio, duration });
+          resolve({ ops, audio, duration, steps });
         },
         { once: true },
       );
