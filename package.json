@@ -13,6 +13,7 @@
   "dependencies": {
     "fflate": "0.8.4",
     "fix-webm-duration": "1.0.6",
+    "idb": "8.0.4",
     "preact": "11.3.0"
   },
   "devDependencies": {

@@ -1,23 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/compat';
 import { formatTime } from '../engine/clock';
 import { Playback } from '../engine/playback';
-import type { Take } from '../engine/recorder';
-import { t } from '../i18n';
+import type { Lesson } from '../engine/format/types';
+import { pick, t } from '../i18n';
 import { BoardFrame } from '../ui/BoardFrame';
+import { BackButton } from '../ui/BackButton';
 import { Icon } from '../ui/Icon';
 
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight';
 
-/** Temporary check screen: replays the take just recorded. The real Player replaces it. */
-export function Replay(props: { take: Take; onRedo: () => void }) {
-  const { take } = props;
+/** Temporary player: replays a saved lesson in its first voice. The real Player replaces it. */
+export function Replay(props: { lesson: Lesson; onBack: () => void }) {
+  const { manifest } = props.lesson;
+  const track = manifest.tracks[0]!; // decode() guarantees at least one track, with its audio
+  const take = { ops: props.lesson.ops, audio: props.lesson.audio[track.file]!, duration: manifest.duration };
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
   const rangeRef = useRef<HTMLInputElement>(null);
   const timeRef = useRef<HTMLSpanElement>(null);
   const playbackRef = useRef<Playback | null>(null);
   const [playing, setPlaying] = useState(false);
-  const url = useMemo(() => URL.createObjectURL(take.audio), [take]);
+  const url = useMemo(() => URL.createObjectURL(take.audio), [props.lesson]);
 
   useEffect(() => () => URL.revokeObjectURL(url), [url]);
 
@@ -63,7 +66,7 @@ export function Replay(props: { take: Take; onRedo: () => void }) {
       ro.disconnect();
       playback.destroy();
     };
-  }, [take]);
+  }, [props.lesson]);
 
   function toggle() {
     const audio = audioRef.current!;
@@ -76,17 +79,11 @@ export function Replay(props: { take: Take; onRedo: () => void }) {
     playbackRef.current?.render(ms); // show the ink at once, before the audio catches up
   }
 
-  const mb = (take.audio.size / 1_000_000).toFixed(2);
-
   return (
     <main class="flex h-dvh flex-col bg-desk">
-      <header class="flex min-h-14 flex-wrap items-center gap-3 px-4 pt-[env(safe-area-inset-top)]">
-        <h1 class="font-semibold">{t('replay.title')}</h1>
-        <span class="text-muted">{t('replay.voiceSize').replace('{size}', mb)}</span>
-        <span class="flex-1" />
-        <button type="button" onClick={props.onRedo} class={`h-11 rounded-full bg-kraft px-5 font-semibold ${FOCUS}`}>
-          {t('replay.again')}
-        </button>
+      <header class="flex min-h-14 items-center gap-2 px-4 pt-[env(safe-area-inset-top)]">
+        <BackButton onClick={props.onBack} />
+        <h1 class="truncate font-semibold">{pick(manifest.title)}</h1>
       </header>
 
       <BoardFrame canvasRef={canvasRef} label={t('studio.board')} />

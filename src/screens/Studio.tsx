@@ -6,6 +6,7 @@ import { formatTime } from '../engine/clock';
 import { Recorder, micPermission, type RecorderState, type Take } from '../engine/recorder';
 import { PALETTE, Renderer } from '../engine/render';
 import { t } from '../i18n';
+import { BackButton } from '../ui/BackButton';
 import { BoardFrame } from '../ui/BoardFrame';
 import { Icon } from '../ui/Icon';
 
@@ -16,7 +17,7 @@ const ERASER_CSS_RADIUS = 14; // finger-sized on screen, whatever size the board
 const INK_NAMES = ['ink.graphite', 'ink.red', 'ink.blue', 'ink.green'] as const;
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight';
 
-export function Studio(props: { onDone: (take: Take) => void }) {
+export function Studio(props: { onDone: (take: Take) => void; onBack: () => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const timerRef = useRef<HTMLSpanElement>(null);
   const board = useMemo(() => new Board(), []);
@@ -136,6 +137,8 @@ export function Studio(props: { onDone: (take: Take) => void }) {
     <main class="flex h-dvh flex-col bg-desk landscape:flex-row">
       <div class="flex min-h-0 min-w-0 flex-1 flex-col">
         <header class="flex min-h-14 items-center gap-3 px-4 pt-[env(safe-area-inset-top)]">
+          {/* No way back mid-recording: Finish is the way out, so nothing is lost by a stray tap. */}
+          {!live && rec !== 'starting' && rec !== 'stopping' && <BackButton onClick={props.onBack} />}
           <Status state={rec} />
           {live && (
             <span ref={timerRef} dir="ltr" class="font-semibold tabular-nums">

@@ -27,5 +27,6 @@ npm run build && npm run preview
 - [Preact](https://preactjs.com), [Vite](https://vite.dev), [Tailwind CSS](https://tailwindcss.com),
   [TypeScript](https://www.typescriptlang.org), [Vitest](https://vitest.dev)
 - [fflate](https://github.com/101arrowz/fflate): zips and unzips .inkcast files
+- [idb](https://github.com/jakearchibald/idb): stores lessons on the phone (IndexedDB)
 - [fix-webm-duration](https://github.com/yusitnikov/fix-webm-duration): adds the missing duration to
   Chrome's WebM voice recordings so they can be seeked
