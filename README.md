@@ -26,3 +26,5 @@ npm run build && npm run preview
 
 - [Preact](https://preactjs.com), [Vite](https://vite.dev), [Tailwind CSS](https://tailwindcss.com),
   [TypeScript](https://www.typescriptlang.org), [Vitest](https://vitest.dev)
+- [fix-webm-duration](https://github.com/yusitnikov/fix-webm-duration): adds the missing duration to
+  Chrome's WebM voice recordings so they can be seeked

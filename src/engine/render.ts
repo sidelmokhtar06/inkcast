@@ -78,7 +78,12 @@ export class Renderer {
     else if (this.live) this.drawLiveTail(this.live);
   };
 
-  private drawAll(): void {
+  /** Draws points [from, to) of a stroke on top of what is there (playback). */
+  drawRange(s: Stroke, from: number, to: number, finished: boolean): void {
+    this.drawSegments(s.color, s.width, s.points, from, to, finished);
+  }
+
+  drawAll(): void {
     this.needFull = false;
     const { ctx, canvas } = this;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -102,23 +107,40 @@ export class Renderer {
     ctx.stroke();
   }
 
-  /** Only the new part of the stroke being drawn: same curve pieces as drawStroke, so no jump at the end. */
   private drawLiveTail(live: Live): void {
-    const ctx = this.setPen(live.color, live.width);
-    const p = live.pts;
-    const n = p.length / 2;
-    for (let i = live.drawn; i < n; i++) {
+    const n = live.pts.length / 2;
+    this.drawSegments(live.color, live.width, live.pts, live.drawn, n, false);
+    live.drawn = n;
+  }
+
+  /**
+   * Draws points [from, to) piece by piece: the same curve pieces as drawStroke, so a stroke
+   * drawn bit by bit looks the same as one drawn whole. `finished` adds the last straight piece.
+   */
+  private drawSegments(color: number, width: number, p: number[], from: number, to: number, finished: boolean): void {
+    const ctx = this.setPen(color, width);
+    for (let i = from; i < to; i++) {
       if (i === 0) {
         this.dot(p[0]!, p[1]!);
       } else if (i >= 2) {
         ctx.beginPath();
-        if (i === 2) ctx.moveTo(p[0]!, p[1]!);
-        else ctx.moveTo((p[2 * i - 4]! + p[2 * i - 2]!) / 2, (p[2 * i - 3]! + p[2 * i - 1]!) / 2);
+        this.moveToPieceStart(p, i);
         this.quadTo(p, i);
         ctx.stroke();
       }
     }
-    live.drawn = n;
+    if (finished && to >= 2) {
+      ctx.beginPath();
+      this.moveToPieceStart(p, to);
+      ctx.lineTo(p[2 * to - 2]!, p[2 * to - 1]!);
+      ctx.stroke();
+    }
+  }
+
+  /** Piece i starts at the first point (i = 2) or at the midpoint of points i−2 and i−1. */
+  private moveToPieceStart(p: number[], i: number): void {
+    if (i === 2) this.ctx.moveTo(p[0]!, p[1]!);
+    else this.ctx.moveTo((p[2 * i - 4]! + p[2 * i - 2]!) / 2, (p[2 * i - 3]! + p[2 * i - 1]!) / 2);
   }
 
   /** Curve with control point i−1, ending at the midpoint of points i−1 and i. */

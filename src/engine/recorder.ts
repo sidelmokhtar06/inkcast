@@ -1,0 +1,164 @@
+import fixWebmDuration from 'fix-webm-duration';
+import type { BoardOp, Stroke } from './board';
+import { RecordingClock } from './clock';
+
+/** A board change with the recording time (ms) it happened at. */
+export type TimedOp =
+  | { t: number; kind: 'stroke'; stroke: Stroke }
+  | { t: number; kind: 'remove'; ids: number[] }
+  | { t: number; kind: 'restore'; ids: number[] };
+
+/** One finished recording: ink ops in time order + the voice. */
+export interface Take {
+  ops: TimedOp[];
+  audio: Blob;
+  duration: number; // ms
+}
+
+export type RecorderState =
+  | 'idle'
+  | 'starting'
+  | 'recording'
+  | 'paused'
+  | 'stopping'
+  | 'denied' // the user (or the browser) blocked the microphone
+  | 'unsupported' // no getUserMedia/MediaRecorder, e.g. a page opened over plain http
+  | 'failed'; // no microphone, or it is busy
+
+// Opus in WebM is what Android Chrome records; Safari (iPhone) only records MP4/AAC.
+const MIME_CANDIDATES = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'];
+const VOICE_BITRATE = 24_000; // ~180 KB per minute: clear speech, small files
+
+export function pickMime(): string {
+  if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') return '';
+  return MIME_CANDIDATES.find((m) => MediaRecorder.isTypeSupported(m)) ?? '';
+}
+
+/** Whether the mic is already allowed, so we can skip our explanation sheet. Not every browser can tell. */
+export async function micPermission(): Promise<PermissionState | 'unknown'> {
+  try {
+    const status = await navigator.permissions.query({ name: 'microphone' as PermissionName });
+    return status.state;
+  } catch {
+    return 'unknown';
+  }
+}
+
+export class Recorder {
+  state: RecorderState = 'idle';
+  private clock = new RecordingClock();
+  private mr: MediaRecorder | null = null;
+  private chunks: Blob[] = [];
+  private ops: TimedOp[] = [];
+  private listeners = new Set<() => void>();
+
+  /** Current recording time in ms. Before the first start this is 0, so early ink shows at once. */
+  readonly time = (): number => this.clock.elapsed(performance.now());
+
+  /** Board ops go here. A stroke is logged when the finger lifts, but it is timed by its first point. */
+  readonly log = (op: BoardOp): void => {
+    const t = op.kind === 'stroke' ? (op.stroke.times[0] ?? 0) : this.time();
+    this.ops.push({ ...op, t });
+  };
+
+  async start(): Promise<void> {
+    if (this.mr) return;
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      return this.set('unsupported');
+    }
+    this.set('starting');
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+      });
+    } catch (e) {
+      return this.set(e instanceof DOMException && e.name === 'NotAllowedError' ? 'denied' : 'failed');
+    }
+    const mimeType = pickMime();
+    const mr = new MediaRecorder(stream, {
+      ...(mimeType ? { mimeType } : {}),
+      audioBitsPerSecond: VOICE_BITRATE,
+    });
+    this.mr = mr;
+    this.chunks = [];
+    // The clock follows the recorder's own events, so ink times match the audio exactly.
+    mr.addEventListener('start', () => {
+      this.clock.start(performance.now());
+      this.set('recording');
+    });
+    mr.addEventListener('pause', () => {
+      this.clock.pause(performance.now());
+      this.set('paused');
+    });
+    mr.addEventListener('resume', () => {
+      this.clock.resume(performance.now());
+      this.set('recording');
+    });
+    mr.addEventListener('dataavailable', (e) => {
+      if (e.data.size > 0) this.chunks.push(e.data);
+    });
+    mr.start(1000); // hand over audio every second rather than all at the end
+  }
+
+  pause(): void {
+    if (this.mr?.state === 'recording') this.mr.pause();
+  }
+
+  resume(): void {
+    if (this.mr?.state === 'paused') this.mr.resume();
+  }
+
+  /** Stops recording, releases the mic, and returns the take. */
+  stop(): Promise<Take> {
+    const mr = this.mr;
+    if (!mr || mr.state === 'inactive') return Promise.reject(new Error('Not recording'));
+    this.set('stopping');
+    return new Promise((resolve) => {
+      mr.addEventListener(
+        'stop',
+        async () => {
+          this.clock.pause(performance.now());
+          const duration = this.time();
+          releaseMic(mr);
+          this.mr = null;
+          let audio = new Blob(this.chunks, { type: mr.mimeType });
+          // Chrome writes WebM without a duration, so players can't seek it. Patch it in.
+          if (audio.type.includes('webm')) audio = await fixWebmDuration(audio, duration, { logger: false });
+          const ops = [...this.ops].sort((a, b) => a.t - b.t); // stable: same-time ops keep their order
+          this.set('idle');
+          resolve({ ops, audio, duration });
+        },
+        { once: true },
+      );
+      mr.stop();
+    });
+  }
+
+  /** Throws the recording away (leaving the screen). */
+  cancel(): void {
+    if (this.mr && this.mr.state !== 'inactive') this.mr.stop();
+    if (this.mr) releaseMic(this.mr);
+    this.mr = null;
+  }
+
+  /** After a "denied"/"failed" message, let the teacher try again. */
+  reset(): void {
+    if (!this.mr) this.set('idle');
+  }
+
+  readonly subscribe = (fn: () => void): (() => void) => {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  };
+  readonly getState = (): RecorderState => this.state;
+
+  private set(state: RecorderState): void {
+    this.state = state;
+    for (const fn of this.listeners) fn();
+  }
+}
+
+function releaseMic(mr: MediaRecorder): void {
+  for (const track of mr.stream.getTracks()) track.stop(); // turns the phone's mic indicator off
+}

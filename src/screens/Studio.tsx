@@ -2,21 +2,32 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'preact/compat';
 import { BOARD_W, Board, SCALE } from '../engine/board';
 import { StrokeSmoother, attachCapture } from '../engine/capture';
+import { formatTime } from '../engine/clock';
+import { Recorder, micPermission, type RecorderState, type Take } from '../engine/recorder';
 import { PALETTE, Renderer } from '../engine/render';
 import { t } from '../i18n';
+import { BoardFrame } from '../ui/BoardFrame';
+import { Icon } from '../ui/Icon';
 
 type Tool = 'pen' | 'eraser';
 
 const PEN_WIDTH = 4 * SCALE;
 const ERASER_CSS_RADIUS = 14; // finger-sized on screen, whatever size the board is drawn at
 const INK_NAMES = ['ink.graphite', 'ink.red', 'ink.blue', 'ink.green'] as const;
+const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight';
 
-export function Studio() {
+export function Studio(props: { onDone: (take: Take) => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const timerRef = useRef<HTMLSpanElement>(null);
   const board = useMemo(() => new Board(), []);
+  const recorder = useMemo(() => new Recorder(), []);
   const [tool, setTool] = useState<Tool>('pen');
   const [color, setColor] = useState(0);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [askMic, setAskMic] = useState(false);
   const canUndo = useSyncExternalStore(board.subscribe, board.canUndo);
+  const rec = useSyncExternalStore(recorder.subscribe, recorder.getState);
+  const live = rec === 'recording' || rec === 'paused';
 
   // Pointer handlers run outside Preact's render cycle; they read the current tool from this ref.
   const current = useRef({ tool, color });
@@ -28,15 +39,18 @@ export function Studio() {
     const ro = new ResizeObserver(() => renderer.resize());
     ro.observe(canvas);
     const unsubscribe = board.subscribe(() => renderer.requestRedraw());
+    board.onOp = recorder.log; // every board change is logged with its recording time
 
     // The stroke being drawn lives here, never in component state.
     let smoother: StrokeSmoother | null = null;
     let points: number[] = [];
+    let times: number[] = [];
     let strokeColor = 0;
     let eraserRadius = 0;
 
     const detach = attachCapture(canvas, {
       down(x, y) {
+        setPaletteOpen(false);
         if (current.current.tool === 'eraser') {
           eraserRadius = (ERASER_CSS_RADIUS * BOARD_W * SCALE) / canvas.clientWidth;
           board.eraseAt(x, y, eraserRadius);
@@ -46,6 +60,7 @@ export function Studio() {
         smoother = new StrokeSmoother();
         smoother.push(x, y);
         points = [x, y];
+        times = [recorder.time()];
         renderer.beginLive(strokeColor, PEN_WIDTH, x, y);
       },
       move(x, y) {
@@ -53,13 +68,17 @@ export function Studio() {
         const p = smoother.push(x, y);
         if (!p) return;
         points.push(...p);
+        times.push(recorder.time());
         renderer.extendLive(...p);
       },
       up() {
         if (!smoother) return board.endErase();
         const p = smoother.finish();
-        if (p) points.push(...p);
-        board.addStroke(strokeColor, PEN_WIDTH, points);
+        if (p) {
+          points.push(...p);
+          times.push(recorder.time());
+        }
+        board.addStroke(strokeColor, PEN_WIDTH, points, times);
         renderer.endLive();
         smoother = null;
       },
@@ -80,23 +99,61 @@ export function Studio() {
       unsubscribe();
       ro.disconnect();
       renderer.destroy();
+      board.onOp = null;
+      recorder.cancel(); // leaving the screen releases the microphone
     };
-  }, [board]);
+  }, [board, recorder]);
+
+  // The timer text is written straight to the DOM each frame, not re-rendered through Preact.
+  useEffect(() => {
+    if (!live) return;
+    let raf = 0;
+    const tick = () => {
+      const text = formatTime(recorder.time());
+      if (timerRef.current && timerRef.current.textContent !== text) timerRef.current.textContent = text;
+      raf = requestAnimationFrame(tick);
+    };
+    tick();
+    return () => cancelAnimationFrame(raf);
+  }, [live, recorder]);
+
+  async function onRecord() {
+    if (rec === 'recording') return recorder.pause();
+    if (rec === 'paused') return recorder.resume();
+    if (rec !== 'idle') return;
+    // Explain why first, unless the browser says the mic is already allowed.
+    if ((await micPermission()) === 'granted') void recorder.start();
+    else setAskMic(true);
+  }
+
+  async function onFinish() {
+    props.onDone(await recorder.stop());
+  }
+
+  const recordLabel = rec === 'recording' ? t('studio.pause') : rec === 'paused' ? t('studio.resume') : t('studio.record');
 
   return (
     <main class="flex h-dvh flex-col bg-desk landscape:flex-row">
-      <div class="min-h-0 min-w-0 flex-1 p-2 sm:p-4">
-        <div class="board-fit">
-          {/* The board never mirrors, even in Arabic: only the UI around it flips. */}
-          <div class="board" dir="ltr">
-            <canvas
-              ref={canvasRef}
-              class="absolute inset-0 size-full touch-none select-none"
-              role="img"
-              aria-label={t('studio.board')}
-            />
-          </div>
-        </div>
+      <div class="flex min-h-0 min-w-0 flex-1 flex-col">
+        <header class="flex min-h-14 items-center gap-3 px-4 pt-[env(safe-area-inset-top)]">
+          <Status state={rec} />
+          {live && (
+            <span ref={timerRef} dir="ltr" class="font-semibold tabular-nums">
+              0:00
+            </span>
+          )}
+          <span class="flex-1" />
+          {live && (
+            <button
+              type="button"
+              onClick={onFinish}
+              class={`h-11 rounded-full bg-navy px-5 font-semibold text-paper ${FOCUS}`}
+            >
+              {t('studio.finish')}
+            </button>
+          )}
+        </header>
+        <BoardFrame canvasRef={canvasRef} label={t('studio.board')} />
       </div>
 
       {/* Tools run along the short side of the screen: bottom in portrait, side in landscape. */}
@@ -109,45 +166,149 @@ export function Studio() {
           <ToolButton label={t('studio.pen')} pressed={tool === 'pen'} onClick={() => setTool('pen')}>
             <path d="M4 20l1-4L16 5l3 3L8 19z M14 7l3 3" />
           </ToolButton>
-          <ToolButton
-            label={t('studio.eraser')}
-            pressed={tool === 'eraser'}
-            onClick={() => setTool('eraser')}
-          >
+          <ToolButton label={t('studio.eraser')} pressed={tool === 'eraser'} onClick={() => setTool('eraser')}>
             <path d="M9 20h11 M4 15l9-9 5 5-7 7-3 2z M9 10l5 5" />
           </ToolButton>
 
-          <Divider />
-          {PALETTE.map((hex, i) => (
+          {/* One colour button that opens the 4 inks: keeps the bar short enough for a 360 px phone. */}
+          <div class="relative">
             <button
               type="button"
-              key={hex}
-              aria-label={t(INK_NAMES[i]!)}
-              aria-pressed={tool === 'pen' && color === i}
-              onClick={() => {
-                setColor(i);
-                setTool('pen');
-              }}
-              class="grid size-11 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight"
+              aria-label={`${t('studio.colour')}: ${t(INK_NAMES[color]!)}`}
+              aria-expanded={paletteOpen}
+              onClick={() => setPaletteOpen(!paletteOpen)}
+              class={`grid size-11 place-items-center rounded-full ${FOCUS}`}
             >
-              {/* Selected colour shows a tick (a shape), not just a different look. */}
-              <span
-                class="grid size-7 place-items-center rounded-full border-2 border-paper"
-                style={{ background: hex }}
-              >
-                {tool === 'pen' && color === i && <Icon class="size-4"><path d="M5 12l5 5 9-10" /></Icon>}
-              </span>
+              <span class="size-7 rounded-full border-2 border-paper" style={{ background: PALETTE[color] }} />
             </button>
-          ))}
-          <Divider />
+            {paletteOpen && (
+              <div class="absolute inset-x-0 bottom-full mb-3 flex justify-center landscape:start-auto landscape:end-full landscape:inset-y-0 landscape:mb-0 landscape:me-3 landscape:items-center">
+                <div class="flex gap-1 rounded-[28px] bg-navy p-1.5 landscape:flex-col">
+                  {PALETTE.map((hex, i) => (
+                    <button
+                      type="button"
+                      key={hex}
+                      aria-label={t(INK_NAMES[i]!)}
+                      aria-pressed={color === i}
+                      onClick={() => {
+                        setColor(i);
+                        setTool('pen');
+                        setPaletteOpen(false);
+                      }}
+                      class={`grid size-11 place-items-center rounded-full ${FOCUS}`}
+                    >
+                      {/* The chosen ink shows a tick (a shape), not just a different look. */}
+                      <span class="grid size-7 place-items-center rounded-full border-2 border-paper" style={{ background: hex }}>
+                        {color === i && (
+                          <Icon class="size-4">
+                            <path d="M5 12l5 5 9-10" />
+                          </Icon>
+                        )}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
 
           <ToolButton label={t('studio.undo')} disabled={!canUndo} onClick={() => board.undo()}>
             <path d="M9 14L4 9l5-5 M4 9h10a6 6 0 010 12h-3" />
           </ToolButton>
+
+          <span aria-hidden="true" class="mx-1 h-6 w-px bg-paper/30 landscape:mx-0 landscape:my-1 landscape:h-px landscape:w-6" />
+
+          <button
+            type="button"
+            aria-label={recordLabel}
+            title={recordLabel}
+            disabled={rec === 'starting' || rec === 'stopping'}
+            onClick={onRecord}
+            class={`grid size-[68px] place-items-center rounded-full bg-highlight text-navy disabled:opacity-60 ${FOCUS}`}
+          >
+            {rec === 'recording' ? (
+              <Icon class="size-7" filled>
+                <path d="M8 5h2v14H8z M14 5h2v14h-2z" />
+              </Icon>
+            ) : (
+              <span class="size-6 rounded-full bg-record" />
+            )}
+          </button>
         </div>
       </div>
+
+      {askMic && (
+        <Sheet
+          title={t('mic.title')}
+          body={t('mic.why')}
+          primary={t('mic.allow')}
+          onPrimary={() => {
+            setAskMic(false);
+            void recorder.start();
+          }}
+          secondary={t('mic.notNow')}
+          onSecondary={() => setAskMic(false)}
+        />
+      )}
+      {rec === 'denied' && (
+        <Sheet
+          title={t('mic.blockedTitle')}
+          body={t('mic.blockedHow')}
+          primary={t('mic.retry')}
+          onPrimary={() => {
+            recorder.reset();
+            void recorder.start();
+          }}
+          secondary={t('mic.close')}
+          onSecondary={() => recorder.reset()}
+        />
+      )}
+      {rec === 'failed' && (
+        <Sheet
+          title={t('mic.failedTitle')}
+          body={t('mic.failed')}
+          primary={t('mic.retry')}
+          onPrimary={() => {
+            recorder.reset();
+            void recorder.start();
+          }}
+          secondary={t('mic.close')}
+          onSecondary={() => recorder.reset()}
+        />
+      )}
+      {rec === 'unsupported' && (
+        <Sheet
+          title={t('mic.unsupportedTitle')}
+          body={t('mic.unsupported')}
+          primary={t('mic.close')}
+          onPrimary={() => recorder.reset()}
+        />
+      )}
     </main>
   );
+}
+
+/** Recording state as an icon + words, never colour alone. */
+function Status(props: { state: RecorderState }) {
+  if (props.state === 'recording') {
+    return (
+      <span class="flex items-center gap-2 font-semibold">
+        <span class="size-3 rounded-full bg-record" aria-hidden="true" />
+        {t('studio.recording')}
+      </span>
+    );
+  }
+  if (props.state === 'paused') {
+    return (
+      <span class="flex items-center gap-2 font-semibold">
+        <Icon class="size-4" filled>
+          <path d="M8 5h2v14H8z M14 5h2v14h-2z" />
+        </Icon>
+        {t('studio.paused')}
+      </span>
+    );
+  }
+  return <span class="text-muted">{t('studio.ready')}</span>;
 }
 
 function ToolButton(props: {
@@ -165,30 +326,54 @@ function ToolButton(props: {
       aria-pressed={props.pressed}
       disabled={props.disabled}
       onClick={props.onClick}
-      class="grid size-11 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight aria-pressed:bg-paper aria-pressed:text-navy disabled:opacity-40"
+      class={`grid size-11 place-items-center rounded-full aria-pressed:bg-paper aria-pressed:text-navy disabled:opacity-40 ${FOCUS}`}
     >
       <Icon class="size-6">{props.children}</Icon>
     </button>
   );
 }
 
-function Icon(props: { class: string; children: ComponentChildren }) {
+/** Bottom sheet with a short message and one or two actions. */
+function Sheet(props: {
+  title: string;
+  body: string;
+  primary: string;
+  onPrimary: () => void;
+  secondary?: string;
+  onSecondary?: () => void;
+}) {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      class={props.class}
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
-    >
-      {props.children}
-    </svg>
+    <div class="fixed inset-0 z-10 flex items-end justify-center bg-navy/40" role="presentation">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="sheet-title"
+        class="w-full max-w-md rounded-t-[18px] bg-paper p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+      >
+        <h2 id="sheet-title" class="text-xl font-semibold">
+          {props.title}
+        </h2>
+        <p class="mt-2 text-muted">{props.body}</p>
+        <div class="mt-6 flex flex-wrap gap-3">
+          <button
+            type="button"
+            autoFocus
+            onClick={props.onPrimary}
+            class={`h-12 flex-1 rounded-full bg-navy px-5 font-semibold text-paper ${FOCUS}`}
+          >
+            {props.primary}
+          </button>
+          {props.secondary && (
+            <button
+              type="button"
+              onClick={props.onSecondary}
+              class={`h-12 flex-1 rounded-full bg-kraft px-5 font-semibold ${FOCUS}`}
+            >
+              {props.secondary}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
   );
-}
-
-function Divider() {
-  return <span aria-hidden="true" class="mx-1 h-6 w-px bg-paper/30 landscape:mx-0 landscape:my-1 landscape:h-px landscape:w-6" />;
 }

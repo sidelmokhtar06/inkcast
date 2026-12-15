@@ -11,6 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "fix-webm-duration": "1.0.6",
     "preact": "11.3.0"
   },
   "devDependencies": {
