@@ -84,5 +84,12 @@
   "welcome.size": "Cette page d'encre : {size} Ko",
   "welcome.replay": "Touchez la page pour la revoir",
   "library.about": "Qu'est-ce qu'Inkcast ?",
-  "lang.label": "Langue"
+  "lang.label": "Langue",
+  "library.delete": "Supprimer",
+  "library.deleted": "« {title} » supprimée.",
+  "library.undo": "Annuler",
+  "library.openFailed": "Impossible d’ouvrir cette leçon. Le fichier est peut-être abîmé.",
+  "mic.lostTitle": "Enregistrement arrêté",
+  "mic.lost": "Une autre application a pris le micro. Tout ce que vous avez enregistré est gardé.",
+  "mic.lostSave": "Garder ce que j’ai"
 }

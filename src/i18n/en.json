@@ -84,5 +84,12 @@
   "welcome.size": "This page of ink: {size} KB",
   "welcome.replay": "Tap the page to watch it again",
   "library.about": "What is Inkcast?",
-  "lang.label": "Language"
+  "lang.label": "Language",
+  "library.delete": "Delete",
+  "library.deleted": "Deleted “{title}”.",
+  "library.undo": "Undo",
+  "library.openFailed": "This lesson can’t be opened. The file may be damaged.",
+  "mic.lostTitle": "Recording stopped",
+  "mic.lost": "Another app took the microphone. Everything you recorded is kept.",
+  "mic.lostSave": "Save what I have"
 }

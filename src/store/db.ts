@@ -40,6 +40,15 @@ export async function getLesson(id: string): Promise<StoredLesson | undefined> {
   return (await db()).get('lessons', id);
 }
 
+export async function deleteLesson(id: string): Promise<void> {
+  await (await db()).delete('lessons', id);
+}
+
+/** Puts a deleted lesson back exactly as it was (Undo), in its old place in the list. */
+export async function restoreLesson(lesson: StoredLesson): Promise<void> {
+  await (await db()).put('lessons', lesson);
+}
+
 /** Asks the browser not to clear lessons when the phone is low on space. Not every browser can. */
 async function keepStorage(): Promise<void> {
   try {

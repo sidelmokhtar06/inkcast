@@ -137,6 +137,23 @@ export function Studio(props: { onDone: (take: Take) => void; onBack: () => void
     };
   }, [board, recorder]);
 
+  // Protect a take in progress: pause when the app goes to the background (a call, the home
+  // button, the screen locking), and ask before the tab is closed or reloaded.
+  const unsaved = live || rec === 'interrupted';
+  useEffect(() => {
+    if (!unsaved) return;
+    const onHide = () => {
+      if (document.hidden) recorder.pause();
+    };
+    const onLeave = (e: BeforeUnloadEvent) => e.preventDefault(); // the browser shows its own "Leave site?"
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('beforeunload', onLeave);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('beforeunload', onLeave);
+    };
+  }, [unsaved, recorder]);
+
   // The timer text is written straight to the DOM each frame, not re-rendered through Preact.
   useEffect(() => {
     if (!live) return;
@@ -170,7 +187,7 @@ export function Studio(props: { onDone: (take: Take) => void; onBack: () => void
       <div class="flex min-h-0 min-w-0 flex-1 flex-col">
         <header class="flex min-h-14 items-center gap-3 px-4 pt-[env(safe-area-inset-top)]">
           {/* No way back mid-recording: Finish is the way out, so nothing is lost by a stray tap. */}
-          {!live && rec !== 'starting' && rec !== 'stopping' && <BackButton onClick={props.onBack} />}
+          {!live && rec !== 'starting' && rec !== 'stopping' && rec !== 'interrupted' && <BackButton onClick={props.onBack} />}
           <Status state={rec} nextStep={recorder.stepCount()} />
           {live && (
             <span ref={timerRef} dir="ltr" class="font-semibold tabular-nums">
@@ -334,6 +351,9 @@ export function Studio(props: { onDone: (take: Take) => void; onBack: () => void
           secondary={t('mic.close')}
           onSecondary={() => recorder.reset()}
         />
+      )}
+      {rec === 'interrupted' && (
+        <Sheet title={t('mic.lostTitle')} body={t('mic.lost')} primary={t('mic.lostSave')} onPrimary={onFinish} />
       )}
       {rec === 'unsupported' && (
         <Sheet

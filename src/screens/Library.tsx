@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { formatTime } from '../engine/clock';
 import { DecodeError, decode, type DecodeErrorCode } from '../engine/format/decode';
 import { VOICE_LANGS, fill, pick, t } from '../i18n';
-import { listLessons, saveLesson, type StoredLesson } from '../store/db';
+import { deleteLesson, listLessons, restoreLesson, saveLesson, type StoredLesson } from '../store/db';
 import { Icon } from '../ui/Icon';
 import { LangSwitch } from '../ui/LangSwitch';
 import { shareLesson } from '../ui/share';
@@ -18,9 +18,10 @@ const IMPORT_ERRORS: Record<DecodeErrorCode, Parameters<typeof t>[0]> = {
   'missing-audio': 'import.bad',
 };
 
-export function Library(props: { onRecord: () => void; onOpen: (id: string) => void; onAbout: () => void }) {
+export function Library(props: { onRecord: () => void; onOpen: (id: string) => Promise<void>; onAbout: () => void }) {
   const [items, setItems] = useState<StoredLesson[] | null>(null);
   const [message, setMessage] = useState('');
+  const [deleted, setDeleted] = useState<StoredLesson | null>(null); // the last one deleted, for Undo
   const fileRef = useRef<HTMLInputElement>(null);
 
   const refresh = () => listLessons().then(setItems);
@@ -31,16 +32,44 @@ export function Library(props: { onRecord: () => void; onOpen: (id: string) => v
       const bytes = new Uint8Array(await file.arrayBuffer());
       const lesson = decode(bytes); // the file is untrusted: checked before anything is stored
       await saveLesson(lesson.manifest, bytes);
-      setMessage(t('library.imported'));
+      say(t('library.imported'));
       await refresh();
     } catch (e) {
-      setMessage(t(e instanceof DecodeError ? IMPORT_ERRORS[e.code] : 'import.failed'));
+      say(t(e instanceof DecodeError ? IMPORT_ERRORS[e.code] : 'import.failed'));
     }
+  }
+
+  function say(text: string) {
+    setDeleted(null);
+    setMessage(text);
+  }
+
+  async function onOpen(item: StoredLesson) {
+    try {
+      await props.onOpen(item.id);
+    } catch {
+      say(t('library.openFailed'));
+    }
+  }
+
+  // Deleting is instant, with Undo, rather than an "are you sure?" box on every delete.
+  async function onDelete(item: StoredLesson) {
+    await deleteLesson(item.id);
+    setMessage(fill(t('library.deleted'), { title: pick(item.manifest.title) }));
+    setDeleted(item);
+    await refresh();
+  }
+
+  async function onUndo() {
+    if (!deleted) return;
+    await restoreLesson(deleted);
+    say('');
+    await refresh();
   }
 
   async function onShare(item: StoredLesson) {
     const result = await shareLesson(item.file, pick(item.manifest.title));
-    if (result === 'saved') setMessage(t('library.saved'));
+    if (result === 'saved') say(t('library.saved'));
   }
 
   const totalMb = ((items ?? []).reduce((sum, i) => sum + i.file.size, 0) / 1_000_000).toFixed(1);
@@ -57,14 +86,14 @@ export function Library(props: { onRecord: () => void; onOpen: (id: string) => v
         <button
           type="button"
           onClick={props.onRecord}
-          class={`h-12 flex-1 rounded-full bg-navy px-5 font-semibold text-paper ${FOCUS}`}
+          class={`h-12 rounded-full sm:flex-1 bg-navy px-5 font-semibold text-paper ${FOCUS}`}
         >
           {t('library.record')}
         </button>
         <button
           type="button"
           onClick={() => fileRef.current?.click()}
-          class={`h-12 flex-1 rounded-full bg-kraft px-5 font-semibold ${FOCUS}`}
+          class={`h-12 rounded-full sm:flex-1 bg-kraft px-5 font-semibold ${FOCUS}`}
         >
           {t('library.import')}
         </button>
@@ -81,9 +110,20 @@ export function Library(props: { onRecord: () => void; onOpen: (id: string) => v
         />
       </div>
 
-      <p role="status" class="mt-4 min-h-6 font-semibold">
-        {message}
-      </p>
+      <div class="mt-4 flex min-h-11 flex-wrap items-center gap-3">
+        <p role="status" class="font-semibold">
+          {message}
+        </p>
+        {deleted && (
+          <button
+            type="button"
+            onClick={() => void onUndo()}
+            class={`h-11 rounded-full bg-navy px-5 font-semibold text-paper ${FOCUS}`}
+          >
+            {t('library.undo')}
+          </button>
+        )}
+      </div>
 
       {items && items.length === 0 && <p class="mt-6 text-muted">{t('library.empty')}</p>}
 
@@ -94,7 +134,7 @@ export function Library(props: { onRecord: () => void; onOpen: (id: string) => v
             <li key={item.id} class="flex items-center gap-2 rounded-[14px] bg-paper p-2 ps-4">
               <button
                 type="button"
-                onClick={() => props.onOpen(item.id)}
+                onClick={() => void onOpen(item)}
                 class={`min-h-11 flex-1 rounded-[10px] py-2 text-start ${FOCUS}`}
               >
                 <span class="block font-semibold">{pick(m.title)}</span>
@@ -121,6 +161,17 @@ export function Library(props: { onRecord: () => void; onOpen: (id: string) => v
               >
                 <Icon class="size-5">
                   <path d="M12 3v12 M7 8l5-5 5 5 M5 14v5h14v-5" />
+                </Icon>
+              </button>
+              <button
+                type="button"
+                aria-label={`${t('library.delete')}: ${pick(m.title)}`}
+                title={t('library.delete')}
+                onClick={() => void onDelete(item)}
+                class={`grid size-11 shrink-0 place-items-center rounded-full ${FOCUS}`}
+              >
+                <Icon class="size-5">
+                  <path d="M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13 M10 11v6 M14 11v6" />
                 </Icon>
               </button>
             </li>

@@ -42,9 +42,10 @@ export function App() {
     setScreen(next);
   };
 
+  /** Throws if the stored lesson can't be read: the Library shows a message. */
   async function open(id: string) {
     const stored = await getLesson(id);
-    if (!stored) return;
+    if (!stored) throw new Error('lesson not found');
     // Checked again on open: cheap, and the stored bytes are what every other phone will get.
     setScreen({ name: 'play', lesson: decode(new Uint8Array(await stored.file.arrayBuffer())) });
   }
@@ -58,7 +59,7 @@ export function App() {
       return (
         <Library
           onRecord={() => setScreen({ name: 'studio' })}
-          onOpen={(id) => void open(id)}
+          onOpen={open}
           onAbout={() => setScreen({ name: 'welcome' })}
         />
       );

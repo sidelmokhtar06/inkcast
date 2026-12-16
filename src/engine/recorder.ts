@@ -20,7 +20,8 @@ export type RecorderState =
   | 'stopping'
   | 'denied' // the user (or the browser) blocked the microphone
   | 'unsupported' // no getUserMedia/MediaRecorder, e.g. a page opened over plain http
-  | 'failed'; // no microphone, or it is busy
+  | 'failed' // no microphone, or it is busy
+  | 'interrupted'; // the recording stopped on its own (mic lost): the take so far is kept
 
 // Opus in WebM is what Android Chrome records; Safari (iPhone) only records MP4/AAC.
 const MIME_CANDIDATES = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'];
@@ -46,6 +47,7 @@ export class Recorder {
   private clock = new RecordingClock();
   private mr: MediaRecorder | null = null;
   private chunks: Blob[] = [];
+  private done: Promise<Take> | null = null; // resolves when the recorder stops, asked to or not
   private ops: TimedOp[] = [];
   private steps: number[] = [0];
   private listeners = new Set<() => void>();
@@ -108,6 +110,36 @@ export class Recorder {
     mr.addEventListener('dataavailable', (e) => {
       if (e.data.size > 0) this.chunks.push(e.data);
     });
+    // One place builds the take, whether Finish stopped the recorder or it stopped by itself
+    // (another app took the mic, an error). Nothing recorded so far is ever thrown away.
+    this.done = new Promise((resolve) => {
+      mr.addEventListener(
+        'stop',
+        async () => {
+          if (this.mr !== mr) return; // cancelled: the teacher left the screen
+          const asked = this.state === 'stopping';
+          this.clock.pause(performance.now());
+          const duration = this.time();
+          releaseMic(mr);
+          let audio = new Blob(this.chunks, { type: mr.mimeType });
+          // Chrome writes WebM without a duration, so players can't seek it. Patch it in.
+          if (audio.type.includes('webm')) audio = await fixWebmDuration(audio, duration, { logger: false });
+          const ops = [...this.ops].sort((a, b) => a.t - b.t); // stable: same-time ops keep their order
+          const steps = this.steps.filter((s) => s === 0 || s < duration); // no empty last step
+          this.set(asked ? 'idle' : 'interrupted');
+          resolve({ ops, audio, duration, steps });
+        },
+        { once: true },
+      );
+    });
+    for (const track of stream.getAudioTracks()) {
+      // A phone call can mute the mic (Android) or end it. Muted: pause, so the step ends cleanly
+      // and no silence is recorded. Ended: stop, and the take so far is kept (see 'stop' above).
+      track.addEventListener('mute', () => this.pause());
+      track.addEventListener('ended', () => {
+        if (mr.state !== 'inactive') mr.stop();
+      });
+    }
     mr.start(1000); // hand over audio every second rather than all at the end
   }
 
@@ -119,38 +151,31 @@ export class Recorder {
     if (this.mr?.state === 'paused') this.mr.resume();
   }
 
-  /** Stops recording, releases the mic, and returns the take. */
+  /** Stops recording, releases the mic, and returns the take (also after an interruption). */
   stop(): Promise<Take> {
     const mr = this.mr;
-    if (!mr || mr.state === 'inactive') return Promise.reject(new Error('Not recording'));
-    this.set('stopping');
-    return new Promise((resolve) => {
-      mr.addEventListener(
-        'stop',
-        async () => {
-          this.clock.pause(performance.now());
-          const duration = this.time();
-          releaseMic(mr);
-          this.mr = null;
-          let audio = new Blob(this.chunks, { type: mr.mimeType });
-          // Chrome writes WebM without a duration, so players can't seek it. Patch it in.
-          if (audio.type.includes('webm')) audio = await fixWebmDuration(audio, duration, { logger: false });
-          const ops = [...this.ops].sort((a, b) => a.t - b.t); // stable: same-time ops keep their order
-          const steps = this.steps.filter((s) => s === 0 || s < duration); // no empty last step
-          this.set('idle');
-          resolve({ ops, audio, duration, steps });
-        },
-        { once: true },
-      );
+    if (!mr || !this.done) return Promise.reject(new Error('Not recording'));
+    const done = this.done;
+    if (mr.state !== 'inactive') {
+      this.set('stopping');
       mr.stop();
+    }
+    return done.then((take) => {
+      this.mr = null;
+      this.done = null;
+      if (this.state === 'interrupted') this.set('idle');
+      return take;
     });
   }
 
   /** Throws the recording away (leaving the screen). */
   cancel(): void {
-    if (this.mr && this.mr.state !== 'inactive') this.mr.stop();
-    if (this.mr) releaseMic(this.mr);
-    this.mr = null;
+    const mr = this.mr;
+    this.mr = null; // first, so the 'stop' handler knows this take is being thrown away
+    this.done = null;
+    if (!mr) return;
+    if (mr.state !== 'inactive') mr.stop();
+    releaseMic(mr);
   }
 
   /** After a "denied"/"failed" message, let the teacher try again. */

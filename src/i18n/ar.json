@@ -84,5 +84,12 @@
   "welcome.size": "حبر هذه الصفحة: {size} كيلوبايت",
   "welcome.replay": "اضغط على الصفحة لمشاهدتها مرة أخرى",
   "library.about": "ما هو Inkcast؟",
-  "lang.label": "اللغة"
+  "lang.label": "اللغة",
+  "library.delete": "حذف",
+  "library.deleted": "تم حذف «{title}».",
+  "library.undo": "تراجع",
+  "library.openFailed": "تعذّر فتح هذا الدرس. ربما الملف تالف.",
+  "mic.lostTitle": "توقف التسجيل",
+  "mic.lost": "تطبيق آخر أخذ الميكروفون. كل ما سجّلته محفوظ.",
+  "mic.lostSave": "احفظ ما سجّلته"
 }
