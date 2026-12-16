@@ -211,8 +211,13 @@ Mockups: "Inkcast Screens" canvas, frames starting "A ·" (the v1 frames are rej
 
 ### Layout across devices (decided Dec 15)
 
-- **One board shape:** every lesson's board is 4:3 (800 × 600 grid). A lesson recorded on a
-  laptop looks the same on a portrait phone. The board is as large as the screen allows.
+- **One board shape:** every lesson's board is a 4:5 portrait page (1000 × 1250 grid, stored × 2).
+  Changed Dec 15 evening from 4:3, to match a notebook page and the prototype. A lesson recorded
+  on a laptop looks the same on a portrait phone. The board is as large as the screen allows.
+- **Pages:** a lesson can have up to 50 pages ("‹ Page 2 of 3 › + New page" under the board).
+  Turning the page also starts a new step. Students can look back at earlier pages while paused.
+- **Player in landscape:** the board takes the full height; title, notes and controls sit in a
+  column beside it.
 - **Tools on the short side:** one navy tray, at the bottom in portrait and on the side in
   landscape (laptop, tablet, phone on its side). Pen, eraser, one colour button that opens the
   4 inks, undo, then the yellow record button. Fits a 360 px phone.
@@ -268,6 +273,12 @@ Revised Dec 15 so everything in the demo video is built and polished:
 | **Cut for the hackathon** | Re-voice screen (sample voices are added by hand), series, subject tabs, shape snapping, math symbols, Chalkboard theme, "Write big" pad, typed text, $P symbol matching |
 | **Stretch** | Student question pins, student notes layer, QR transfer between phones |
 | **Never** | Accounts, server, AI transcription/translation, camera/video, analytics |
+
+**Status, Dec 16 night.** Built: record ink + voice, synced playback, step mode (stop after each
+step, hear again, speed), step notes (the "captions"), pages, offline Library with install, share /
+import / "Share to Inkcast", size compared with video, language switch with RTL UI, delete with undo,
+safe recording (auto-pause, keep the take if the mic is lost). **Not built yet from Must ship:
+checkpoints, high contrast.** Also not built: continue watching, data saver, pinch zoom.
 
 When time is short: polish the must-ship features before adding should-ship ones. A small app that
 works smoothly beats a big one that stutters in the demo.
