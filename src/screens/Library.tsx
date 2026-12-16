@@ -14,13 +14,14 @@ import {
   type Progress,
   type StoredLesson,
 } from '../store/db';
-import { addSampleOnce } from '../store/sample';
+import { syncSample } from '../store/sample';
 import { Icon } from '../ui/Icon';
 import { LangSwitch } from '../ui/LangSwitch';
 import { ContrastToggle } from '../ui/ContrastToggle';
 import { shareLesson } from '../ui/share';
 import { mb, videoMb } from '../ui/size';
 import { canInstall, install, isApple, isInstalled, subscribeInstall } from '../ui/install';
+import { subscribeUpdate, updateReady } from '../ui/update';
 
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight';
 
@@ -52,6 +53,7 @@ export function Library(props: {
   const [deleted, setDeleted] = useState<{ item: StoredLesson; progress?: Progress } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const installable = useSyncExternalStore(subscribeInstall, canInstall);
+  const updated = useSyncExternalStore(subscribeUpdate, updateReady);
 
   const refresh = async () => {
     const [lessons, places] = await Promise.all([listLessons(), listProgress().catch(() => new Map<string, Progress>())]);
@@ -60,7 +62,7 @@ export function Library(props: {
   };
   useEffect(() => {
     void refresh();
-    void addSampleOnce().then((added) => (added ? refresh() : undefined)); // first run: the sample lesson appears
+    void syncSample().then((changed) => (changed ? refresh() : undefined)); // first run, or a newer sample
   }, []);
 
   async function onImport(file: File) {
@@ -119,6 +121,19 @@ export function Library(props: {
           <LangSwitch />
         </div>
       </div>
+      {/* A new version has been downloaded: reload when it suits them (never by itself). */}
+      {updated && (
+        <div role="status" class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[14px] bg-paper p-2 ps-4">
+          <p class="font-semibold">{t('update.ready')}</p>
+          <button
+            type="button"
+            onClick={() => location.reload()}
+            class={`h-11 rounded-full bg-navy px-5 font-semibold text-paper ${FOCUS}`}
+          >
+            {t('update.now')}
+          </button>
+        </div>
+      )}
       <p class="mt-1 text-muted">{fill(t('library.storage'), { size: totalMb })}</p>
       {/* The pitch, shown where it's true: these same lessons as video. */}
       {items && items.length > 0 && (

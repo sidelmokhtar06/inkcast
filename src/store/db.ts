@@ -40,10 +40,10 @@ function db(): Promise<IDBPDatabase<Schema>> {
   return dbPromise;
 }
 
-/** Saves (or replaces, same id) a lesson. */
-export async function saveLesson(manifest: Manifest, bytes: Uint8Array): Promise<void> {
+/** Saves (or replaces, same id) a lesson. A replaced lesson can keep its place in the list (addedAt). */
+export async function saveLesson(manifest: Manifest, bytes: Uint8Array, addedAt = Date.now()): Promise<void> {
   const file = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'application/zip' });
-  await (await db()).put('lessons', { id: manifest.id, manifest, file, addedAt: Date.now() });
+  await (await db()).put('lessons', { id: manifest.id, manifest, file, addedAt });
   void keepStorage();
 }
 

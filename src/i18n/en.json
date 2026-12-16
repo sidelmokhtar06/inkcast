@@ -93,6 +93,8 @@
   "storage.full": "Your phone's storage is full. Delete a lesson, or free some space on the phone, then try again.",
   "save.full": "Your phone's storage is full, so the lesson couldn't be saved. Your recording is still here: free some space (photos, videos) and tap “Save lesson” again, or send the file now.",
   "save.sendFile": "Send the file instead",
+  "update.ready": "A new version of Inkcast is ready.",
+  "update.now": "Update",
   "theme.label": "Look",
   "theme.paper": "Paper",
   "theme.contrast": "High contrast, black on white",

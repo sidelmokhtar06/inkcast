@@ -74,13 +74,15 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
   useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls]);
 
   /** Lesson time now (ms), read from the voice through its timeMap. Whole ms, so a stop point set
-   *  exactly is read back exactly (no 15999.9999 that falls in the step before). */
-  function now(): number {
-    return Math.round(toLesson(trackRef.current.timeMap, audioRef.current!.currentTime * 1000));
+   *  exactly is read back exactly (no 15999.9999 that falls in the step before).
+   *  The setup effect passes its own audio element: on leaving, audioRef is already cleared when the
+   *  last save runs. */
+  function now(audio = audioRef.current!): number {
+    return Math.round(toLesson(trackRef.current.timeMap, audio.currentTime * 1000));
   }
   /** Puts the voice where it says lesson time ms. */
-  function go(ms: number): void {
-    audioRef.current!.currentTime = toVoice(trackRef.current.timeMap, ms) / 1000;
+  function go(ms: number, audio = audioRef.current!): void {
+    audio.currentTime = toVoice(trackRef.current.timeMap, ms) / 1000;
   }
 
   useEffect(() => {
@@ -107,7 +109,7 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
       setPageCount(playback.pageCount());
       setLooking(playback.lookingAt());
     };
-    const draw = () => sync(now());
+    const draw = () => sync(now(audio));
 
     let raf = 0;
     /** At the stop point: stop exactly on it (the frame may have run a few ms past) and show its card. */
@@ -116,14 +118,14 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
       if (!stop || ms < stop.at) return ms;
       stopAt.current = null;
       audio.pause();
-      go(stop.at);
+      go(stop.at, audio);
       if (stop.ask >= 0)
         setAsking(stop.ask); // a question (it wins over the step card)
       else setDone(stepAt(steps, stop.at - 1));
       return stop.at;
     };
     const frame = () => {
-      sync(reached(now()));
+      sync(reached(now(audio)));
       raf = audio.paused ? 0 : requestAnimationFrame(frame);
     };
     // The student's place, kept on the phone so they can continue after closing the app. Saved on every
@@ -132,7 +134,7 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
     const save = () =>
       void saveProgress({
         id: manifest.id,
-        at: finished.current && audio.ended ? 0 : now(),
+        at: finished.current && audio.ended ? 0 : now(audio),
         answered: [...answered.current],
         finished: finished.current,
       }).catch(() => {}); // storage full or blocked: they just start from the beginning next time
@@ -164,7 +166,7 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
       const was = switching.current;
       if (!was) return;
       switching.current = null;
-      go(was.at);
+      go(was.at, audio);
       if (was.play) void audio.play();
       else draw();
     };
@@ -189,7 +191,7 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
         answered.current = new Set(p.answered);
         const from = resumePoint(steps, p.at, duration);
         if (from <= 0 || !audio.paused) return;
-        go(from);
+        go(from, audio);
         playback.render(from); // show the ink at once, before the audio catches up
         setResumed(stepAt(steps, from) + 1);
       })
