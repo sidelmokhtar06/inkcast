@@ -1,7 +1,8 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/compat';
 import { formatTime } from '../engine/clock';
-import type { Lesson } from '../engine/format/types';
+import type { Lesson, Localized } from '../engine/format/types';
+import { nextCheckpoint } from '../engine/checkpoints';
 import { Playback } from '../engine/playback';
 import { cleanSteps, stepAt, stepRange } from '../engine/steps';
 import { fill, pick, t } from '../i18n';
@@ -9,6 +10,7 @@ import { BackButton } from '../ui/BackButton';
 import { BoardFrame } from '../ui/BoardFrame';
 import { Icon } from '../ui/Icon';
 import { Timeline, paintTimeline } from '../ui/Timeline';
+import { CheckpointCard } from '../ui/CheckpointCard';
 
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight';
 const SPEEDS = [0.75, 1, 1.25];
@@ -38,12 +40,16 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
   const barRef = useRef<HTMLDivElement>(null);
   const timeRef = useRef<HTMLSpanElement>(null);
   const playbackRef = useRef<Playback | null>(null);
-  const stopAt = useRef<number | null>(null); // where step mode will stop the voice next
+  // Where the voice stops next: the end of the step (step mode) or a question (ask = its index).
+  const stopAt = useRef<{ at: number; ask: number } | null>(null);
+  const answered = useRef(new Set<number>()); // questions answered right: not asked again
+  const checkpoints = manifest.checkpoints;
 
   // Coarse state only; the ink and the timeline fill are drawn straight from the frame loop.
   const [playing, setPlaying] = useState(false);
   const [step, setStep] = useState(0);
   const [done, setDone] = useState<number | null>(null); // the step that just ended in step mode
+  const [asking, setAsking] = useState<number | null>(null); // the question on screen
   const [stepMode, setStepMode] = useState(true);
   const [speed, setSpeed] = useState(1);
   const [teacherPage, setTeacherPage] = useState(0);
@@ -81,23 +87,28 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
     const draw = () => sync(audio.currentTime * 1000);
 
     let raf = 0;
+    /** At the stop point: stop exactly on it (the frame may have run a few ms past) and show its card. */
+    const reached = (ms: number): number => {
+      const stop = stopAt.current;
+      if (!stop || ms < stop.at) return ms;
+      stopAt.current = null;
+      audio.pause();
+      audio.currentTime = stop.at / 1000;
+      if (stop.ask >= 0)
+        setAsking(stop.ask); // a question (it wins over the step card)
+      else setDone(stepAt(steps, stop.at - 1));
+      return stop.at;
+    };
     const frame = () => {
-      let ms = audio.currentTime * 1000;
-      const end = stopAt.current;
-      if (end !== null && ms >= end) {
-        // End of a step: stop exactly on the boundary (the frame may have run a few ms past it).
-        stopAt.current = null;
-        audio.pause();
-        audio.currentTime = end / 1000;
-        ms = end;
-        setDone(stepAt(steps, end - 1));
-      }
-      sync(ms);
+      sync(reached(audio.currentTime * 1000));
       raf = audio.paused ? 0 : requestAnimationFrame(frame);
     };
+    // A question at the very end: the voice ends before a frame sees it.
+    const onEnded = () => sync(reached(duration));
     const onPlay = () => {
       setPlaying(true);
       setDone(null);
+      setAsking(null);
       armStop();
       if (!raf) raf = requestAnimationFrame(frame);
     };
@@ -112,6 +123,7 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
     audio.addEventListener('play', onPlay);
     audio.addEventListener('pause', onPause);
     audio.addEventListener('seeked', onSeeked);
+    audio.addEventListener('ended', onEnded);
     draw();
 
     return () => {
@@ -119,6 +131,7 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
       audio.removeEventListener('play', onPlay);
       audio.removeEventListener('pause', onPause);
       audio.removeEventListener('seeked', onSeeked);
+      audio.removeEventListener('ended', onEnded);
       ro.disconnect();
       playback.destroy();
     };
@@ -130,12 +143,22 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
     audio.defaultPlaybackRate = speed;
   }, [speed]);
 
-  /** In step mode, stop at the end of the step now playing (never after the last step). */
+  /**
+   * Where to stop next: the next unanswered question (always, even with step mode off), or in step
+   * mode the end of the step now playing (never after the last step), whichever comes first.
+   */
   function armStop() {
-    const audio = audioRef.current!;
-    const i = stepAt(steps, audio.currentTime * 1000);
-    stopAt.current = stepModeRef.current && i < steps.length - 1 ? stepRange(steps, i, duration)[1] : null;
+    const ms = audioRef.current!.currentTime * 1000;
+    const i = stepAt(steps, ms);
+    const stepEnd = stepModeRef.current && i < steps.length - 1 ? stepRange(steps, i, duration)[1] : Infinity;
+    const q = nextCheckpoint(checkpoints, ms, answered.current);
+    const qAt = q >= 0 ? checkpoints[q]!.t : Infinity;
+    if (qAt <= stepEnd) stopAt.current = q >= 0 ? { at: qAt, ask: q } : null;
+    else stopAt.current = { at: stepEnd, ask: -1 };
   }
+
+  /** Lesson text (questions) in the voice's language, else any language it has. */
+  const say = (l: Localized | undefined) => (l ? (l[track.lang] ?? Object.values(l)[0] ?? '') : '');
 
   function play() {
     playbackRef.current?.look(null); // pressing play always follows the teacher again
@@ -149,6 +172,7 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
 
   function seek(ms: number) {
     setDone(null);
+    setAsking(null);
     playbackRef.current?.look(null);
     audioRef.current!.currentTime = ms / 1000;
     playbackRef.current?.render(ms); // show the ink at once, before the audio catches up
@@ -190,8 +214,10 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
   // Shown from the start in any lesson with pages, so the board doesn't shrink when page 2 appears.
   const hasPages = useMemo(() => ops.some((op) => op.kind === 'page'), [props.lesson]);
   const hasNotes = notes.lines.some((n) => n);
-  // While the "End of step" card shows, keep that step's note: it's what the student reads in the pause.
-  const note = notes.lines[done ?? step] ?? '';
+  // While a step's card or question shows, keep that step's note: it's what the student reads in the pause.
+  const ended = done ?? (asking !== null ? stepAt(steps, checkpoints[asking]!.t - 1) : null);
+  const note = notes.lines[ended ?? step] ?? '';
+  const cp = asking !== null ? checkpoints[asking]! : null;
 
   return (
     // Portrait: board on top, controls below. Landscape (phone on its side, tablet, laptop): the board
@@ -267,7 +293,20 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
 
         <div class="flex flex-col items-center gap-2 p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
           {/* The card takes the place of the controls at the same height, so the board never jumps. */}
-          {done !== null ? (
+          {cp && asking !== null ? (
+            <CheckpointCard
+              key={asking}
+              lang={track.lang}
+              question={say(cp.question)}
+              choices={cp.choices.map(say)}
+              answer={cp.answer}
+              hint={say(cp.hint)}
+              explain={say(cp.explain)}
+              onRight={() => answered.current.add(asking)}
+              onHearAgain={() => hearAgain(stepAt(steps, cp.t - 1))}
+              onContinue={play}
+            />
+          ) : done !== null ? (
             <section
               aria-live="polite"
               class="flex min-h-[132px] w-full max-w-2xl flex-col justify-between rounded-[18px] bg-paper p-4"

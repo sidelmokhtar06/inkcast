@@ -67,6 +67,20 @@ describe('round trip', () => {
     expect(decode(await encode(without)).manifest.captions).toEqual({});
   });
 
+  it('keeps questions as checkpoints in the voice language, hint and explanation only when given', async () => {
+    const audio = new Blob([new Uint8Array([1])], { type: 'audio/webm' });
+    const questions = [
+      { t: 1500, question: 'What next?', choices: ['Subtract 3', 'Add 3'], answer: 0, hint: 'Undo the + 3', explain: '' },
+    ];
+    const lesson = lessonFromTake(
+      { ops: [], audio, duration: 3000, steps: [0, 1500], questions },
+      { title: 'x', subject: 'maths', lang: 'fr' },
+    );
+    expect(decode(await encode(lesson)).manifest.checkpoints).toEqual([
+      { t: 1500, question: { fr: 'What next?' }, choices: [{ fr: 'Subtract 3' }, { fr: 'Add 3' }], answer: 0, hint: { fr: 'Undo the + 3' } },
+    ]);
+  });
+
   it('puts manifest and events before the audio in the zip', async () => {
     const names = Object.keys(unzipSync(await encode(sampleLesson())));
     expect(names).toEqual(['manifest.json', 'events.json', 'audio/en.webm']);
@@ -179,6 +193,11 @@ describe('decode rejects bad files', () => {
     const flips = (n: number) => Array.from({ length: n }, (_, i) => ['p', 2900, i + 1]);
     expect(codeOf(await tampered((_, ev) => ev.push(...flips(49))))).toBe('ok'); // 50 pages
     expect(codeOf(await tampered((_, ev) => ev.push(...flips(50))))).toBe('bad-events');
+  });
+
+  it('a question whose right answer is not one of its answers', async () => {
+    const bad = (m: any) => (m.checkpoints = [{ t: 100, question: { en: 'q' }, choices: [{ en: 'a' }, { en: 'b' }], answer: 2 }]);
+    expect(codeOf(await tampered(bad))).toBe('bad-manifest');
   });
 
   it('an unknown event', async () => {

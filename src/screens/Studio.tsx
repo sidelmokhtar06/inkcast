@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'prea
 import { Board, SCALE } from '../engine/board';
 import { StrokeSmoother, attachCapture } from '../engine/capture';
 import { formatTime } from '../engine/clock';
-import { Recorder, micPermission, type RecorderState, type Take } from '../engine/recorder';
+import { Recorder, complete, micPermission, type QuestionDraft, type RecorderState, type Take } from '../engine/recorder';
 import { PALETTE, Renderer } from '../engine/render';
 import { fill, t } from '../i18n';
 import { BackButton } from '../ui/BackButton';
@@ -192,7 +192,9 @@ export function Studio(props: { onDone: (take: Take) => void; onBack: () => void
           <Status
             state={rec}
             nextStep={recorder.stepCount()}
-            noted={recorder.note(recorder.stepCount() - 2).trim() !== ''}
+            noted={
+              recorder.note(recorder.stepCount() - 2).trim() !== '' || recorder.question(recorder.stepCount() - 2) !== null
+            }
             onNote={() => setNoteOpen(true)}
           />
           {live && (
@@ -320,10 +322,12 @@ export function Studio(props: { onDone: (take: Take) => void; onBack: () => void
       </div>
 
       {noteOpen && rec === 'paused' && (
-        <NoteSheet
+        <StepSheet
           step={recorder.stepCount() - 1}
-          value={recorder.note(recorder.stepCount() - 2)}
-          onInput={(text) => recorder.setNote(recorder.stepCount() - 2, text)}
+          note={recorder.note(recorder.stepCount() - 2)}
+          onNote={(text) => recorder.setNote(recorder.stepCount() - 2, text)}
+          question={recorder.question(recorder.stepCount() - 2)}
+          onQuestion={(q) => recorder.setQuestion(recorder.stepCount() - 2, q)}
           onClose={() => setNoteOpen(false)}
         />
       )}
@@ -463,20 +467,34 @@ function ToolButton(props: {
   );
 }
 
-/** The note for a finished step: one optional line students read under the board. */
-function NoteSheet(props: { step: number; value: string; onInput: (text: string) => void; onClose: () => void }) {
+const NO_QUESTION: QuestionDraft = { question: '', choices: ['', '', ''], answer: 0, hint: '', explain: '' };
+
+/**
+ * What the teacher can add to a finished step, both optional: a note students read under the board,
+ * and a question the lesson stops to ask at the end of the step.
+ */
+function StepSheet(props: {
+  step: number;
+  note: string;
+  onNote: (text: string) => void;
+  question: QuestionDraft | null;
+  onQuestion: (q: QuestionDraft | null) => void;
+  onClose: () => void;
+}) {
+  const [q, setQ] = useState(props.question);
+  const change = (next: QuestionDraft | null) => {
+    setQ(next);
+    props.onQuestion(next);
+  };
+  const input = `h-12 w-full rounded-[12px] border-2 border-navy/20 bg-desk px-3 ${FOCUS}`;
   return (
-    <div
-      class="fixed inset-0 z-10 flex items-end justify-center bg-navy/40"
-      role="presentation"
-      onClick={props.onClose}
-    >
+    <div class="fixed inset-0 z-10 flex items-end justify-center bg-navy/40" role="presentation" onClick={props.onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="note-title"
         onClick={(e) => e.stopPropagation()}
-        class="w-full max-w-md rounded-t-[18px] bg-paper p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+        class="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-[18px] bg-paper p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
       >
         <form
           onSubmit={(e) => {
@@ -494,11 +512,109 @@ function NoteSheet(props: { step: number; value: string; onInput: (text: string)
             dir="auto"
             autoFocus
             maxLength={200}
-            defaultValue={props.value}
-            onInput={(e) => props.onInput(e.currentTarget.value)}
-            class={`mt-4 h-12 w-full rounded-[12px] border-2 border-navy/20 bg-desk px-3 ${FOCUS}`}
+            defaultValue={props.note}
+            onInput={(e) => props.onNote(e.currentTarget.value)}
+            class={`mt-4 ${input}`}
           />
-          <button type="submit" class={`mt-4 h-12 w-full rounded-full bg-navy px-5 font-semibold text-paper ${FOCUS}`}>
+
+          {q === null ? (
+            <button
+              type="button"
+              onClick={() => change({ ...NO_QUESTION, choices: [...NO_QUESTION.choices] })}
+              class={`mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-kraft px-5 font-semibold ${FOCUS}`}
+            >
+              <Icon class="size-5">
+                <path d="M12 5v14 M5 12h14" />
+              </Icon>
+              {t('studio.addQuestion')}
+            </button>
+          ) : (
+            <fieldset class="mt-6 flex flex-col gap-3">
+              <legend class="text-xl font-semibold">{t('studio.questionLabel')}</legend>
+              <p class="text-muted">{t('studio.questionHelp')}</p>
+              <input
+                type="text"
+                dir="auto"
+                maxLength={300}
+                aria-label={t('studio.questionLabel')}
+                value={q.question}
+                onInput={(e) => change({ ...q, question: e.currentTarget.value })}
+                class={input}
+              />
+              {q.choices.map((choice, i) => (
+                <div key={i} class="flex items-center gap-2">
+                  {/* The right answer is marked with a radio (a shape), and says so in words. */}
+                  <label class={`grid size-11 shrink-0 place-items-center rounded-full ${FOCUS}`}>
+                    <input
+                      type="radio"
+                      name="right-answer"
+                      checked={q.answer === i}
+                      onChange={() => change({ ...q, answer: i })}
+                      aria-label={fill(t('studio.markRight'), { n: String(i + 1) })}
+                      class="size-6 accent-navy"
+                    />
+                  </label>
+                  <input
+                    type="text"
+                    dir="auto"
+                    maxLength={200}
+                    aria-label={fill(t('studio.answerN'), { n: String(i + 1) })}
+                    placeholder={fill(t('studio.answerN'), { n: String(i + 1) })}
+                    value={choice}
+                    onInput={(e) => {
+                      const choices = q.choices.slice();
+                      choices[i] = e.currentTarget.value;
+                      change({ ...q, choices });
+                    }}
+                    class={input}
+                  />
+                  {q.answer === i && <span class="shrink-0 font-semibold">✓ {t('studio.rightTag')}</span>}
+                </div>
+              ))}
+              {q.choices.length < 4 && (
+                <button
+                  type="button"
+                  onClick={() => change({ ...q, choices: [...q.choices, ''] })}
+                  class={`flex h-11 items-center gap-2 self-start rounded-full px-3 font-semibold ${FOCUS}`}
+                >
+                  <Icon class="size-5">
+                    <path d="M12 5v14 M5 12h14" />
+                  </Icon>
+                  {t('studio.anotherAnswer')}
+                </button>
+              )}
+              <input
+                type="text"
+                dir="auto"
+                maxLength={300}
+                aria-label={t('studio.hint')}
+                placeholder={t('studio.hint')}
+                value={q.hint}
+                onInput={(e) => change({ ...q, hint: e.currentTarget.value })}
+                class={input}
+              />
+              <input
+                type="text"
+                dir="auto"
+                maxLength={300}
+                aria-label={t('studio.explain')}
+                placeholder={t('studio.explain')}
+                value={q.explain}
+                onInput={(e) => change({ ...q, explain: e.currentTarget.value })}
+                class={input}
+              />
+              {complete(q, 0) === null && <p class="text-muted">{t('studio.questionIncomplete')}</p>}
+              <button
+                type="button"
+                onClick={() => change(null)}
+                class={`h-11 self-start rounded-full px-3 font-semibold text-wrong underline underline-offset-4 ${FOCUS}`}
+              >
+                {t('studio.removeQuestion')}
+              </button>
+            </fieldset>
+          )}
+
+          <button type="submit" class={`mt-6 h-12 w-full rounded-full bg-navy px-5 font-semibold text-paper ${FOCUS}`}>
             {t('studio.noteDone')}
           </button>
         </form>

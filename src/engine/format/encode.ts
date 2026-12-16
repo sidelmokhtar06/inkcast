@@ -42,7 +42,14 @@ export async function encode(lesson: Lesson): Promise<Uint8Array> {
 
 /** A freshly recorded take + what the teacher typed on the Save screen → a lesson. */
 export function lessonFromTake(
-  take: { ops: TimedOp[]; audio: Blob; duration: number; steps: number[]; notes?: string[] },
+  take: {
+    ops: TimedOp[];
+    audio: Blob;
+    duration: number;
+    steps: number[];
+    notes?: string[];
+    questions?: { t: number; question: string; choices: string[]; answer: number; hint: string; explain: string }[];
+  },
   info: { title: string; subject: Subject; lang: string; teacher?: string; level?: string },
 ): Lesson {
   const ext = take.audio.type.includes('mp4') ? 'm4a' : take.audio.type.includes('ogg') ? 'ogg' : 'webm';
@@ -75,7 +82,18 @@ export function lessonFromTake(
           ],
         },
       ],
-      checkpoints: [],
+      // Questions are written in the voice's language, like the notes.
+      checkpoints: (take.questions ?? []).map((q) => {
+        const here = (text: string) => ({ [info.lang]: text });
+        return {
+          t: q.t,
+          question: here(q.question),
+          choices: q.choices.map(here),
+          answer: q.answer,
+          ...(q.hint ? { hint: here(q.hint) } : {}),
+          ...(q.explain ? { explain: here(q.explain) } : {}),
+        };
+      }),
     },
     ops: take.ops,
     audio: { [file]: take.audio },

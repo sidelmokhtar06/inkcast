@@ -11,6 +11,19 @@ export interface Take {
   duration: number; // ms
   steps: number[]; // step start times: 0, then each pause
   notes: string[]; // the teacher's optional note for each step ("" = none), same order as steps
+  questions: TakeQuestion[]; // complete questions only, in time order
+}
+
+/** A question typed while paused, asked at the end of that step. */
+export interface QuestionDraft {
+  question: string;
+  choices: string[]; // 2–4; empty ones are dropped when the take is made
+  answer: number; // index into choices
+  hint: string;
+  explain: string;
+}
+export interface TakeQuestion extends QuestionDraft {
+  t: number; // where the lesson stops to ask: the end of the step
 }
 
 export type RecorderState =
@@ -52,6 +65,7 @@ export class Recorder {
   private ops: TimedOp[] = [];
   private steps: number[] = [0];
   private notes: string[] = [];
+  private questions = new Map<number, QuestionDraft>(); // by step index
   private listeners = new Set<() => void>();
 
   /** Current recording time in ms. Before the first start this is 0, so early ink shows at once. */
@@ -71,6 +85,16 @@ export class Recorder {
   }
   setNote(i: number, text: string): void {
     if (i >= 0 && i < this.steps.length) this.notes[i] = text;
+  }
+
+  /** The question at the end of step i (0-based), typed while paused; null removes it. */
+  question(i: number): QuestionDraft | null {
+    return this.questions.get(i) ?? null;
+  }
+  setQuestion(i: number, q: QuestionDraft | null): void {
+    if (i < 0 || i >= this.steps.length) return;
+    if (q) this.questions.set(i, q);
+    else this.questions.delete(i);
   }
 
   stepCount(): number {
@@ -138,7 +162,12 @@ export class Recorder {
           const steps = this.steps.filter((s) => s === 0 || s < duration); // no empty last step
           this.set(asked ? 'idle' : 'interrupted');
           const notes = steps.map((_, i) => (this.notes[i] ?? '').trim());
-          resolve({ ops, audio, duration, steps, notes });
+          const questions = [...this.questions]
+            .filter(([i]) => i < steps.length)
+            .map(([i, q]) => complete(q, steps[i + 1] ?? duration))
+            .filter((q): q is TakeQuestion => q !== null)
+            .sort((a, b) => a.t - b.t);
+          resolve({ ops, audio, duration, steps, notes, questions });
         },
         { once: true },
       );
@@ -208,4 +237,22 @@ export class Recorder {
 
 function releaseMic(mr: MediaRecorder): void {
   for (const track of mr.stream.getTracks()) track.stop(); // turns the phone's mic indicator off
+}
+
+/**
+ * A draft as it will be asked, or null if it can't be asked: it needs a question, at least two
+ * answers, and the right answer must be one of them. Empty answers are dropped.
+ */
+export function complete(q: QuestionDraft, t: number): TakeQuestion | null {
+  const kept = q.choices.map((c, i) => ({ text: c.trim(), right: i === q.answer })).filter((c) => c.text);
+  const answer = kept.findIndex((c) => c.right);
+  if (!q.question.trim() || kept.length < 2 || kept.length > 4 || answer < 0) return null;
+  return {
+    t,
+    question: q.question.trim(),
+    choices: kept.map((c) => c.text),
+    answer,
+    hint: q.hint.trim(),
+    explain: q.explain.trim(),
+  };
 }
