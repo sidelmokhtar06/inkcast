@@ -84,7 +84,7 @@ public/lessons/  sample lessons as .inkcast files (sample.inkcast = the built-in
 
 ## Current focus
 
-Update this line each morning: Dec 16 (night): core done and deployed. Next: record the sample lesson voice, testers, checkpoints or high contrast (decide), accessibility pass.
+Update this line each morning: Dec 16 (afternoon): all features in (covers, Arabic maths, Add a voice, cheap updates), README refreshed. Next: phone checks, testers; feature freeze Dec 17 12:00 UTC, then measurements, video, write-up.
 
 Plan: Dec 15 board + record/replay (done) · Dec 16 .inkcast format + tests, Library, offline, en/fr/ar,
 deploy, send link to testers in the evening · Dec 17 morning: record sample lesson voices, polish,

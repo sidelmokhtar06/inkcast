@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="210" viewBox="0 0 720 210" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" role="img" aria-labelledby="t d">
+  <title id="t">A 10-minute lesson: about 2 MB with Inkcast, about 50 MB as 360p video</title>
+  <desc id="d">Two bars. Inkcast, pen strokes plus a 24 kbit/s voice: about 1.9 MB. The same lesson as 360p video: about 50 MB.</desc>
+  <rect width="720" height="210" rx="14" fill="#FBF7EC"/>
+  <text x="24" y="38" font-size="18" font-weight="700" fill="#1F2A44">One 10-minute lesson on a student's phone</text>
+  <!-- scale: 50 MB = 560 px, starting at x = 136 -->
+  <text x="24" y="92" font-size="15" font-weight="700" fill="#1F2A44">Inkcast</text>
+  <rect x="136" y="74" width="22" height="26" rx="4" fill="#2F5DA8"/>
+  <text x="168" y="93" font-size="15" font-weight="700" fill="#1F2A44">≈ 1.9 MB</text>
+  <text x="250" y="93" font-size="14" fill="#556070">pen strokes + voice</text>
+  <text x="24" y="146" font-size="15" font-weight="700" fill="#1F2A44">360p video</text>
+  <rect x="136" y="128" width="560" height="26" rx="4" fill="#C8423B"/>
+  <text x="684" y="147" font-size="15" font-weight="700" fill="#FFFFFF" text-anchor="end">≈ 50 MB</text>
+  <text x="24" y="188" font-size="13" fill="#556070">About 26 times less data for the same lesson, the same handwriting and the same voice.</text>
+</svg>
