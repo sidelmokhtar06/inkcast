@@ -16,13 +16,52 @@ const url = (path: string) => new URL(path, sw.registration.scope).href;
 // redirect /index.html to /, and Chrome refuses a redirected response when opening a page.
 const HOME = url('./');
 
+// Each version's cache also keeps the revision of every file it holds, so the next version can tell
+// which files are unchanged.
+const REVISIONS = url('__revisions.json');
+
 sw.addEventListener('install', (e) => {
-  // Everything is fetched before this version takes over; if one file fails, the old one stays.
-  // The list can repeat a file, and addAll refuses repeats.
-  const urls = [...new Set(files.map((f) => (f.url === 'index.html' ? HOME : url(f.url))))];
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(urls)));
+  // Everything is in place before this version takes over; if one file fails, the old version stays.
+  e.waitUntil(fill());
   void sw.skipWaiting(); // one bundle, loaded at start: a page already open keeps working
 });
+
+/**
+ * Fills this version's cache. A file the phone already has (same address, same revision) is copied
+ * from the old cache instead of downloaded again: data costs money for our users, and an update
+ * that changes one file shouldn't cost the whole app (~0.7 MB, mostly the sample lesson).
+ */
+async function fill(): Promise<void> {
+  // Address → revision. "" for built scripts and styles: their name changes with their content.
+  // (The list can repeat a file; a Map keeps one.)
+  const want = new Map(files.map((f) => [f.url === 'index.html' ? HOME : url(f.url), f.revision ?? '']));
+  const cache = await caches.open(CACHE);
+
+  const kept = new Map<string, Cache>(); // address → an old cache holding that exact file
+  for (const name of await caches.keys()) {
+    if (!name.startsWith('inkcast-') || name === CACHE) continue;
+    const old = await caches.open(name);
+    let revs: Record<string, string>;
+    try {
+      revs = (await (await old.match(REVISIONS))?.json()) ?? {};
+    } catch {
+      continue; // a version from before this list existed: its files are downloaded once more
+    }
+    for (const [addr, rev] of want) if (revs[addr] === rev && !kept.has(addr)) kept.set(addr, old);
+  }
+
+  await Promise.all(
+    [...want].map(async ([addr, rev]) => {
+      const same = await kept.get(addr)?.match(addr);
+      if (same) return cache.put(addr, same);
+      // A changed file: ask the server ("no-cache"), never a stale copy from the browser's own cache.
+      const res = await fetch(addr, { cache: rev ? 'no-cache' : 'default' });
+      if (!res.ok) throw new Error(`${addr}: ${res.status}`);
+      return cache.put(addr, res);
+    }),
+  );
+  await cache.put(REVISIONS, new Response(JSON.stringify(Object.fromEntries(want))));
+}
 
 sw.addEventListener('activate', (e) => {
   e.waitUntil(
