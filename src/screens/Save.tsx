@@ -1,9 +1,10 @@
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { encode, lessonFromTake } from '../engine/format/encode';
 import { SUBJECTS, type Subject } from '../engine/format/types';
 import type { Take } from '../engine/recorder';
 import { VOICE_LANGS, currentLang, fill, t } from '../i18n';
-import { saveLesson } from '../store/db';
+import { isStorageFull, saveLesson } from '../store/db';
+import { shareLesson } from '../ui/share';
 import { mb, videoMb } from '../ui/size';
 
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight';
@@ -53,23 +54,25 @@ export function Save(props: { take: Take; onSaved: () => void; onDiscard: () => 
   // The last step ends with Finish, not a pause, so its note is written here.
   const [lastNote, setLastNote] = useState(props.take.notes[lastStep] ?? '');
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<'full' | 'other' | null>(null);
+  const file = useRef<Uint8Array | null>(null); // the finished lesson file, kept to send if it can't be stored
   const [confirmDiscard, setConfirmDiscard] = useState(false);
 
   async function onSubmit(e: Event) {
     e.preventDefault();
     if (!title.trim() || busy) return;
     setBusy(true);
-    setFailed(false);
+    setFailed(null);
     try {
       const notes = props.take.notes.slice();
       notes[lastStep] = lastNote.trim();
       const lesson = lessonFromTake({ ...props.take, notes }, { title: title.trim(), subject, lang });
-      await saveLesson(lesson.manifest, await encode(lesson));
+      file.current = await encode(lesson);
+      await saveLesson(lesson.manifest, file.current);
       rememberChoice(subject, lang);
       props.onSaved();
-    } catch {
-      setFailed(true);
+    } catch (err) {
+      setFailed(isStorageFull(err) ? 'full' : 'other');
       setBusy(false);
     }
   }
@@ -138,9 +141,20 @@ export function Save(props: { take: Take; onSaved: () => void; onDiscard: () => 
         </fieldset>
 
         {failed && (
-          <p role="alert" class="font-semibold text-wrong">
-            {t('save.failed')}
-          </p>
+          <div role="alert" class="flex flex-col gap-3">
+            <p class="font-semibold text-wrong">{t(failed === 'full' ? 'save.full' : 'save.failed')}</p>
+            {/* A full phone can still send the file: sharing doesn't need the app's storage, so the
+                recording is never lost. */}
+            {failed === 'full' && file.current && (
+              <button
+                type="button"
+                onClick={() => void shareLesson(new Blob([file.current! as Uint8Array<ArrayBuffer>]), title.trim())}
+                class={`h-12 rounded-full bg-kraft px-5 font-semibold ${FOCUS}`}
+              >
+                {t('save.sendFile')}
+              </button>
+            )}
+          </div>
         )}
 
         <div class="flex flex-wrap gap-3">

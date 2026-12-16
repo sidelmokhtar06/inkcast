@@ -81,6 +81,12 @@ export async function saveProgress(progress: Progress): Promise<void> {
   await (await db()).put('progress', progress);
 }
 
+/** True when saving failed because the phone (or the browser's share of it) is out of space. */
+export function isStorageFull(e: unknown): boolean {
+  // QuotaExceededError everywhere; Firefox has used its own name for it.
+  return e instanceof DOMException && (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED');
+}
+
 /** Asks the browser not to clear lessons when the phone is low on space. Not every browser can. */
 async function keepStorage(): Promise<void> {
   try {

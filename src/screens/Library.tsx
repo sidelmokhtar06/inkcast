@@ -6,6 +6,7 @@ import { VOICE_LANGS, fill, pick, pickLang, t } from '../i18n';
 import { cleanSteps, stepAt } from '../engine/steps';
 import {
   deleteLesson,
+  isStorageFull,
   listLessons,
   listProgress,
   restoreLesson,
@@ -34,6 +35,7 @@ const IMPORT_ERRORS: Record<DecodeErrorCode, Parameters<typeof t>[0]> = {
 
 /** What to tell the user when a lesson file can't be imported (also used for shared files). */
 export function importError(e: unknown): string {
+  if (isStorageFull(e)) return t('storage.full'); // the file was fine; the phone has no room for it
   return t(e instanceof DecodeError ? IMPORT_ERRORS[e.code] : 'import.failed');
 }
 
