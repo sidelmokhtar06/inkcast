@@ -7,7 +7,7 @@ import { deleteLesson, listLessons, restoreLesson, saveLesson, type StoredLesson
 import { Icon } from '../ui/Icon';
 import { LangSwitch } from '../ui/LangSwitch';
 import { shareLesson } from '../ui/share';
-import { canInstall, install, subscribeInstall } from '../ui/install';
+import { canInstall, install, isApple, isInstalled, subscribeInstall } from '../ui/install';
 
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight';
 
@@ -124,6 +124,19 @@ export function Library(props: { onRecord: () => void; onOpen: (id: string) => P
           </Icon>
           {t('library.install')}
         </button>
+      )}
+      {/* The browser doesn't always offer the install (it waits, or can't, e.g. on iPhone):
+          then say how to do it by hand. */}
+      {!installable && !isInstalled() && (
+        <details class="mt-3">
+          <summary class={`inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full px-3 font-semibold ${FOCUS}`}>
+            <Icon class="size-5">
+              <path d="M12 4v11 M7 10l5 5 5-5 M5 20h14" />
+            </Icon>
+            {t('library.howInstall')}
+          </summary>
+          <p class="mt-1 ps-3 text-muted">{t(isApple() ? 'library.installApple' : 'library.installChrome')}</p>
+        </details>
       )}
 
       <div class="mt-4 flex min-h-11 flex-wrap items-center gap-3">

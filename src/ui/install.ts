@@ -35,3 +35,17 @@ export async function install(): Promise<void> {
   emit();
   await o?.prompt();
 }
+
+/** Already running as an installed app (home-screen icon): no install hints. */
+export function isInstalled(): boolean {
+  return (
+    window.matchMedia('(display-mode: standalone)').matches ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true // iPhone Safari
+  );
+}
+
+/** iPhone and iPad install from Safari's Share menu, not from a browser offer. */
+export function isApple(): boolean {
+  // iPadOS reports itself as a Mac, but a Mac has no touch screen.
+  return /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+}
