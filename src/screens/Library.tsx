@@ -4,6 +4,7 @@ import { formatTime } from '../engine/clock';
 import { DecodeError, decode, type DecodeErrorCode } from '../engine/format/decode';
 import { VOICE_LANGS, fill, pick, t } from '../i18n';
 import { deleteLesson, listLessons, restoreLesson, saveLesson, type StoredLesson } from '../store/db';
+import { addSampleOnce } from '../store/sample';
 import { Icon } from '../ui/Icon';
 import { LangSwitch } from '../ui/LangSwitch';
 import { shareLesson } from '../ui/share';
@@ -28,7 +29,10 @@ export function Library(props: { onRecord: () => void; onOpen: (id: string) => P
   const installable = useSyncExternalStore(subscribeInstall, canInstall);
 
   const refresh = () => listLessons().then(setItems);
-  useEffect(() => void refresh(), []);
+  useEffect(() => {
+    void refresh();
+    void addSampleOnce().then((added) => (added ? refresh() : undefined)); // first run: the sample lesson appears
+  }, []);
 
   async function onImport(file: File) {
     try {
