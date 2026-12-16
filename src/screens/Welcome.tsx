@@ -67,7 +67,7 @@ export function Welcome(props: { onWatch: () => void; onTeach: () => void }) {
         </button>
 
         <div class="flex flex-col justify-center gap-4 px-4 landscape:w-[min(26rem,45%)] md:w-[min(26rem,45%)]">
-          <p class="text-center text-lg text-muted">{t('app.tagline')}</p>
+          <h1 class="text-center text-lg text-muted">{t('app.tagline')}</h1>
           <p class="text-center text-sm text-muted">{fill(t('welcome.size'), { size: kb })}</p>
           <Door title={t('welcome.watch')} hint={t('welcome.watchHint')} onClick={props.onWatch} primary />
           <Door title={t('welcome.teach')} hint={t('welcome.teachHint')} onClick={props.onTeach} />

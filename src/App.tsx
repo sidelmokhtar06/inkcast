@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { useSyncExternalStore } from 'preact/compat';
 import { decode } from './engine/format/decode';
 import type { Lesson } from './engine/format/types';
@@ -36,6 +36,20 @@ export function App() {
   useSyncExternalStore(subscribeTheme, currentTheme); // and when the look changes
   const [screen, setScreen] = useState<Screen>(() => ({ name: seenWelcome() ? 'library' : 'welcome' }));
   const toLibrary = () => setScreen({ name: 'library' });
+
+  // A new screen moves focus to its heading, so a screen reader says where you are now (otherwise
+  // focus is left on a button that no longer exists). Not on first load: the page starts at the top.
+  const firstScreen = useRef(true);
+  useEffect(() => {
+    if (firstScreen.current) {
+      firstScreen.current = false;
+      return;
+    }
+    const heading = document.querySelector<HTMLElement>('main h1');
+    if (!heading) return;
+    heading.tabIndex = -1; // focusable by script only, never a Tab stop
+    heading.focus({ preventScroll: true });
+  }, [screen]);
   const leaveWelcome = (next: Screen) => {
     try {
       localStorage.setItem(WELCOMED, '1');

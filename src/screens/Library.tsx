@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { useSyncExternalStore } from 'preact/compat';
 import { formatTime } from '../engine/clock';
 import { DecodeError, decode, type DecodeErrorCode } from '../engine/format/decode';
-import { VOICE_LANGS, fill, pick, t } from '../i18n';
+import { VOICE_LANGS, fill, pick, pickLang, t } from '../i18n';
 import { deleteLesson, listLessons, restoreLesson, saveLesson, type StoredLesson } from '../store/db';
 import { addSampleOnce } from '../store/sample';
 import { Icon } from '../ui/Icon';
@@ -191,7 +191,9 @@ export function Library(props: {
                 onClick={() => void onOpen(item)}
                 class={`min-h-11 flex-1 rounded-[10px] py-2 text-start ${FOCUS}`}
               >
-                <span class="block font-semibold">{pick(m.title)}</span>
+                <span lang={pickLang(m.title)} dir="auto" class="block font-semibold">
+                  {pick(m.title)}
+                </span>
                 <span class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
                   <span>{t(`subject.${m.subject}` as const)}</span>
                   <span aria-hidden="true">·</span>

@@ -9,6 +9,7 @@ import { fill, t } from '../i18n';
 import { BackButton } from '../ui/BackButton';
 import { BoardFrame } from '../ui/BoardFrame';
 import { Icon } from '../ui/Icon';
+import { focusOnMount } from '../ui/focus';
 
 type Tool = 'pen' | 'eraser';
 
@@ -26,6 +27,7 @@ export function Studio(props: { onDone: (take: Take) => void; onBack: () => void
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [askMic, setAskMic] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
+  useEscape(paletteOpen, () => setPaletteOpen(false));
   const canUndo = useSyncExternalStore(board.subscribe, board.canUndo);
   const page = useSyncExternalStore(board.subscribe, board.page);
   const pageCount = useSyncExternalStore(board.subscribe, board.pageCount);
@@ -37,6 +39,7 @@ export function Studio(props: { onDone: (take: Take) => void; onBack: () => void
   };
   const rec = useSyncExternalStore(recorder.subscribe, recorder.getState);
   const live = rec === 'recording' || rec === 'paused';
+  useEscape(noteOpen && rec === 'paused', () => setNoteOpen(false));
 
   // Pointer handlers run outside Preact's render cycle; they read the current tool from this ref.
   const current = useRef({ tool, color });
@@ -187,6 +190,8 @@ export function Studio(props: { onDone: (take: Take) => void; onBack: () => void
     <main class="flex h-dvh flex-col bg-desk landscape:flex-row">
       <div class="flex min-h-0 min-w-0 flex-1 flex-col">
         <header class="flex min-h-14 items-center gap-3 px-4 pt-[env(safe-area-inset-top)]">
+          {/* For screen readers only: the board needs the space, and the status already says it visually. */}
+          <h1 class="sr-only">{t('library.record')}</h1>
           {/* No way back mid-recording: Finish is the way out, so nothing is lost by a stray tap. */}
           {!live && rec !== 'starting' && rec !== 'stopping' && rec !== 'interrupted' && <BackButton onClick={props.onBack} />}
           <Status
@@ -467,6 +472,30 @@ function ToolButton(props: {
   );
 }
 
+/**
+ * While a sheet or menu is open: Escape closes it, and closing gives focus back to whatever had it
+ * before (the button that opened it), so keyboard and screen reader users don't lose their place.
+ */
+function useEscape(open: boolean, close: () => void): void {
+  // Read during render, before the sheet moves focus to its first field.
+  const opener = useRef<HTMLElement | null>(null);
+  if (open && !opener.current) opener.current = document.activeElement as HTMLElement | null;
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      close();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      opener.current?.focus();
+      opener.current = null;
+    };
+  }, [open]);
+}
+
 const NO_QUESTION: QuestionDraft = { question: '', choices: ['', '', ''], answer: 0, hint: '', explain: '' };
 
 /**
@@ -510,7 +539,7 @@ function StepSheet(props: {
             id="step-note"
             type="text"
             dir="auto"
-            autoFocus
+            ref={focusOnMount}
             maxLength={200}
             defaultValue={props.note}
             onInput={(e) => props.onNote(e.currentTarget.value)}
@@ -647,7 +676,7 @@ function Sheet(props: {
         <div class="mt-6 flex flex-wrap gap-3">
           <button
             type="button"
-            autoFocus
+            ref={focusOnMount}
             onClick={props.onPrimary}
             class={`h-12 flex-1 rounded-full bg-navy px-5 font-semibold text-paper ${FOCUS}`}
           >

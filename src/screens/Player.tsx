@@ -5,13 +5,14 @@ import type { Lesson, Localized } from '../engine/format/types';
 import { nextCheckpoint } from '../engine/checkpoints';
 import { Playback } from '../engine/playback';
 import { cleanSteps, stepAt, stepRange } from '../engine/steps';
-import { fill, pick, t } from '../i18n';
+import { fill, pick, pickLang, t } from '../i18n';
 import { BackButton } from '../ui/BackButton';
 import { ContrastToggle } from '../ui/ContrastToggle';
 import { BoardFrame } from '../ui/BoardFrame';
 import { Icon } from '../ui/Icon';
 import { Timeline, paintTimeline } from '../ui/Timeline';
 import { CheckpointCard } from '../ui/CheckpointCard';
+import { focusOnMount } from '../ui/focus';
 
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight';
 const SPEEDS = [0.75, 1, 1.25];
@@ -226,7 +227,9 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
     <main class="grid h-dvh grid-rows-[auto_minmax(0,1fr)_auto] bg-desk landscape:grid-cols-[minmax(0,1fr)_20rem] landscape:grid-rows-[auto_minmax(0,1fr)]">
       <header class="flex min-h-14 items-center gap-2 px-4 pt-[env(safe-area-inset-top)] landscape:col-start-2 landscape:row-start-1">
         <BackButton onClick={props.onBack} />
-        <h1 class="min-w-0 flex-1 truncate font-semibold">{pick(manifest.title)}</h1>
+        <h1 lang={pickLang(manifest.title)} dir="auto" class="min-w-0 flex-1 truncate font-semibold">
+          {pick(manifest.title)}
+        </h1>
         <button
           type="button"
           aria-label={`${t('player.speed')}: ${speed}×`}
@@ -332,7 +335,7 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
                 </button>
                 <button
                   type="button"
-                  autoFocus
+                  ref={focusOnMount}
                   onClick={play}
                   class={`flex h-12 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-navy px-4 font-semibold text-paper ${FOCUS}`}
                 >

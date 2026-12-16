@@ -24,6 +24,26 @@ button {
   touch-action: manipulation; /* no double-tap zoom delay on buttons */
 }
 
+/* Keyboard and switch users must always see where they are. One ring for every control in every look:
+   the text colour (≥ 9:1 on the page in all three looks) with a halo in the page colour, so it also
+   shows on dark buttons and on the dark player bar. Unlayered, so it wins over the per-control
+   Tailwind classes. */
+:focus-visible {
+  outline: 3px solid var(--color-navy);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px var(--color-paper);
+}
+/* Inside dark areas (the player bar, the ink picker) the ring flips to the page colour. */
+.bg-navy :focus-visible {
+  outline-color: var(--color-paper);
+  box-shadow: 0 0 0 5px var(--color-navy);
+}
+/* A heading focused when its screen opens is a reading position, not a control: no ring. */
+h1[tabindex="-1"]:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
 /* The board is always a 4:5 page and as large as the free space allows (cq units = that space). */
 .board-fit {
   container-type: size;
@@ -84,7 +104,7 @@ button {
 
 /* High contrast (the look button in the Library and Player, or the phone's "more contrast" setting).
    Black on white: pure white page, black text, ruled lines almost gone so the ink stands out. The
-   margin stays red, the inks are swapped in the engine (render.ts), and focus rings get thicker. */
+   margin stays red, and the inks are swapped in the engine (render.ts). */
 [data-theme="contrast"] {
   --color-paper: #FFFFFF;
   --color-desk: #EDEDED;
@@ -93,11 +113,6 @@ button {
   --color-rule: #F0F0F0;
   --color-kraft: #DDDDDD;
   --color-wrong: #8B0000;
-}
-[data-theme="contrast"] :focus-visible {
-  outline: 3px solid #000000;
-  outline-offset: 2px;
-  box-shadow: 0 0 0 5px #FFFFFF; /* a white halo keeps the ring visible on black buttons */
 }
 
 /* White on black, for students who find a bright page glaring. The same tokens, flipped: "navy" is
@@ -114,11 +129,6 @@ button {
   --color-record: #FF5A4F;
   --color-kraft: #383838;
   --color-wrong: #FF8A80;
-}
-[data-theme="dark"] :focus-visible {
-  outline: 3px solid #FFFFFF;
-  outline-offset: 2px;
-  box-shadow: 0 0 0 5px #000000;
 }
 /* Yellow buttons (play, record) keep black text: white on yellow would be unreadable. */
 [data-theme="dark"] .bg-highlight {

@@ -27,6 +27,11 @@ export function pick(text: Record<string, string>): string {
   return text[lang] ?? Object.values(text)[0] ?? '';
 }
 
+/** The language of the text pick() returns, for lang="…" (screen readers then use the right voice). */
+export function pickLang(text: Record<string, string>): string | undefined {
+  return text[lang] !== undefined ? lang : Object.keys(text)[0];
+}
+
 // Voice languages are named in their own script, the same in every UI language. No flags.
 export const VOICE_LANGS = [
   { code: 'en', name: 'English', short: 'EN' },

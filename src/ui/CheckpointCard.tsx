@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { t } from '../i18n';
 import { Icon } from './Icon';
+import { focusOnMount } from './focus';
 
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight';
 
@@ -114,7 +115,7 @@ export function CheckpointCard(props: {
         {solved && (
           <button
             type="button"
-            autoFocus
+            ref={focusOnMount}
             onClick={props.onContinue}
             class={`flex h-12 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-navy px-4 font-semibold text-paper ${FOCUS}`}
           >
