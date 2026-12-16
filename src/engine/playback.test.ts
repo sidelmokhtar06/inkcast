@@ -138,6 +138,33 @@ describe('Playback, frame by frame', () => {
     spy.mockRestore();
   });
 
+  it('shows exactly the from-scratch board on every frame, erases included (and after seeking back)', async () => {
+    const { Playback } = await import('./playback');
+    const { Renderer } = await import('./render');
+    let shown: readonly unknown[] = [];
+    const spy = vi.spyOn(Renderer.prototype, 'drawAll').mockImplementation(function (this: unknown) {
+      shown = (this as { getStrokes: () => unknown[] }).getStrokes();
+    });
+    const draw = vi.spyOn(Renderer.prototype, 'drawRange').mockImplementation(() => {});
+    const { ops } = session();
+    // Plus a long eraser swipe (many points) across five lines, so frames land mid-way through it.
+    for (let i = 0; i < 5; i++) ops.push({ t: 4000 + i * 100, kind: 'stroke', color: 0, width: 12, points: [0, 1200 + i * 100, 2000, 1200 + i * 100], times: [4000 + i * 100, 4050 + i * 100] });
+    const swipe = { points: [] as number[], times: [] as number[] };
+    for (let i = 0; i < 60; i++) swipe.points.push(100 + i * 30, 1150 + (i % 2) * 500), swipe.times.push(5000 + i * 16);
+    ops.push({ t: 5000, kind: 'erase', r: 40, ...swipe });
+    const p = new Playback(ops, canvas);
+    const check = (t: number) => {
+      p.render(t);
+      if (ops.some((op) => op.kind === 'erase' && op.t <= t && opEnd(op) > t)) {
+        expect(shown).toEqual(boardAt(ops, t).strokes); // mid-erase frames are full redraws
+      }
+    };
+    for (let t = 0; t <= 6000; t += 7) check(t);
+    for (let t = 1050; t <= 2200; t += 13) check(t); // seek back into the first erase, play on
+    spy.mockRestore();
+    draw.mockRestore();
+  });
+
   it('lets the student look at an earlier page, then follows the teacher again', async () => {
     const { Playback } = await import('./playback');
     const { Renderer } = await import('./render');

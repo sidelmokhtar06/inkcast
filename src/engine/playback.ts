@@ -48,6 +48,10 @@ export class Playback {
   private shown: Stroke[] = []; // what a full redraw draws
   private live: { op: TimedOp; drawn: number } | null = null; // stroke being written, drawn bit by bit
   private looking: number | null = null; // a page the student chose to look at, instead of the teacher's
+  // An eraser drag in progress, carried forward frame by frame on its own copy of the board, so each
+  // frame only erases along the new points (replaying the whole drag every frame stutters on cheap
+  // phones). Same calls in the same order as the teacher's board made, so the same result.
+  private erasing: { op: TimedOp; next: number; view: Board; done: number } | null = null;
 
   constructor(
     private ops: TimedOp[],
@@ -83,6 +87,7 @@ export class Playback {
     if (t < this.t) {
       this.base = new Board();
       this.next = 0;
+      this.erasing = null;
       full = true;
     }
     this.t = t;
@@ -127,13 +132,20 @@ export class Playback {
     let view = this.base;
     if (cur) {
       // Show the op in progress on a copy, so the base board stays "finished ops only".
-      view = this.base.clone();
       if (cur.kind === 'erase') {
-        // Leave the drag open so the board knows where the eraser is (for its ring).
-        const part = opUntil(cur, t) as Extract<BoardOp, { kind: 'erase' }>;
-        view.eraseStart(part.points[0]!, part.points[1]!, part.times[0]!, part.r);
-        for (let i = 2; i < part.points.length; i += 2) view.eraseMove(part.points[i]!, part.points[i + 1]!, 0);
+        // The drag stays open so the board knows where the eraser is (for its ring).
+        const n = pointsAt(cur.times, t);
+        let e = this.erasing;
+        if (!e || e.op !== cur || e.next !== this.next || n < e.done) {
+          const fresh = this.base.clone();
+          fresh.eraseStart(cur.points[0]!, cur.points[1]!, cur.times[0]!, cur.r);
+          e = this.erasing = { op: cur, next: this.next, view: fresh, done: 1 };
+        }
+        for (; e.done < n; e.done++) e.view.eraseMove(cur.points[e.done * 2]!, cur.points[e.done * 2 + 1]!, 0);
+        view = e.view;
       } else {
+        // Show the op in progress on a copy, so the base board stays "finished ops only".
+        view = this.base.clone();
         view.apply(opUntil(cur, t));
       }
     }
