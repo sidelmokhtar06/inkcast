@@ -86,3 +86,8 @@ npm run build && npm run preview
   Chrome's WebM voice recordings so they can be seeked
 - [vite-plugin-pwa](https://vite-pwa-org.netlify.app): writes the web app manifest and the list of
   files our own service worker keeps for offline use (build time only; none of its code ships)
+- **Sample lesson ("Solving 2x + 3 = 11")**: the voice was generated with
+  [ElevenLabs](https://elevenlabs.io) text-to-speech; it is not a real teacher. The ink is drawn in
+  code by [scripts/make-sample.ts](scripts/make-sample.ts), timed to the voice, and the file is made
+  with the app's own encoder. The app itself has no AI features: teachers record their own voice.
+- [ffmpeg](https://ffmpeg.org): turns the sample's voice clips into one small Opus track (build script only)
