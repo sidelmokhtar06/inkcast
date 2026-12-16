@@ -121,11 +121,14 @@ script.
 - **Voices are added one language at a time**, by a teacher who speaks it. Next: spoken-only
   languages such as Hassaniya and Wolof, and lessons grouped into series.
 
-## Before the event
+## Built during the event
 
-On Dec 8–9 I wrote a product brief ([docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md)) and tried the
-browser APIs in a throwaway prototype. No code from it is in this repository; every commit here was
-made during the event (Dec 10–17, 2026).
+All the code in this repository was written during Ryze Hacks 2026 (Dec 10–17). The commit history
+is unedited, so every commit's date can be checked with `git log`.
+
+Before the event I only planned: on Dec 8–9 I wrote a product brief
+([docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md)) and tried the browser APIs in a throwaway
+prototype. That prototype is not in this repository, and none of its code was copied here.
 
 ## Run it
 
