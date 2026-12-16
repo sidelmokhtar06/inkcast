@@ -8,7 +8,8 @@
 // Events come before audio in the zip, so ink can show before the voice has loaded.
 
 export const FORMAT = 'inkcast';
-export const VERSION = 2; // v2 (Dec 15): 4:5 portrait board, eraser paths, undo events
+export const VERSION = 3; // v2 (Dec 15): 4:5 page, eraser paths, undo · v3: pages
+export const MAX_PAGES = 50;
 export const PALETTE_SIZE = 4; // ink indices 0–3: graphite, red, blue, green (themes remap them)
 
 export const SUBJECTS = ['maths', 'physics', 'chemistry', 'biology', 'other'] as const;
@@ -67,18 +68,22 @@ export interface Manifest {
 //   ["s", color, width, path]  a stroke
 //   ["e", radius, path]        an eraser drag: the path of its centre. Playback runs the same
 //                              cutting code over it, so the result is exactly what the teacher saw.
-//   ["u", t]                   undo of the last stroke or eraser drag
+//   ["u", t]                   undo of the last stroke or eraser drag on the page on screen
+//   ["p", t, n]                show page n (0-based); n = number of pages so far makes a new page.
+//                              (v3. A v2 file has no page events: it is one page.)
 // Strokes get their ids (1, 2, 3…) by replaying the events in order, so ids aren't stored.
 export type RawStroke = ['s', number, number, number[]];
 export type RawErase = ['e', number, number[]];
 export type RawUndo = ['u', number];
-export type RawEvent = RawStroke | RawErase | RawUndo;
+export type RawPage = ['p', number, number];
+export type RawEvent = RawStroke | RawErase | RawUndo | RawPage;
 
 /** One change to the board, as the teacher made it. Replaying these on an empty board rebuilds it. */
 export type BoardOp =
   | { kind: 'stroke'; color: number; width: number; points: number[]; times: number[] }
   | { kind: 'erase'; r: number; points: number[]; times: number[] }
-  | { kind: 'undo' };
+  | { kind: 'undo' }
+  | { kind: 'page'; n: number };
 
 /** A board change with the lesson time (ms) it starts at. This is what playback reads. */
 export type TimedOp = BoardOp & { t: number };

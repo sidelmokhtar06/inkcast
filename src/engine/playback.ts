@@ -14,14 +14,14 @@ export function pointsAt(times: number[], t: number): number {
   return lo;
 }
 
-/** When an op is finished: its last point, or at once for undo. */
+/** When an op is finished: its last point, or at once for undo and page flips. */
 export function opEnd(op: TimedOp): number {
-  return op.kind === 'undo' ? op.t : op.times[op.times.length - 1]!;
+  return op.kind === 'undo' || op.kind === 'page' ? op.t : op.times[op.times.length - 1]!;
 }
 
 /** The part of an op done by time t: a stroke or eraser path cut to the points made so far. */
 export function opUntil(op: TimedOp, t: number): BoardOp {
-  if (op.kind === 'undo') return op;
+  if (op.kind === 'undo' || op.kind === 'page') return op;
   const n = pointsAt(op.times, t);
   return { ...op, points: op.points.slice(0, 2 * n), times: op.times.slice(0, n) };
 }
@@ -75,7 +75,7 @@ export class Playback {
       const op = this.ops[this.next++]!;
       this.base.apply(op);
       if (op.kind === 'stroke') finished.push({ op, stroke: this.base.strokes[this.base.strokes.length - 1]! });
-      else full = true; // an erase or undo changes what's already drawn
+      else full = true; // an erase, undo or page flip changes what's already drawn
     }
     const cur = this.current();
     if (full || cur?.kind === 'erase') return this.drawFull(t);

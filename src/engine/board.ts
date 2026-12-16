@@ -19,6 +19,12 @@ export interface Stroke {
 
 type Action = { kind: 'add'; stroke: Stroke } | { kind: 'erase'; before: Stroke[] };
 
+/** One sheet of paper: its strokes and its own undo history (undo never jumps to another page). */
+interface Page {
+  strokes: Stroke[];
+  undo: Action[];
+}
+
 interface Drag {
   r: number;
   points: number[];
@@ -32,12 +38,43 @@ interface Drag {
  * logged ops on an empty Board rebuilds exactly what the teacher saw. Plain TS, no Preact.
  */
 export class Board {
-  strokes: Stroke[] = []; // bottom to top
   onOp: ((op: BoardOp) => void) | null = null; // the recorder listens here
-  private undoStack: Action[] = [];
+  private pages: Page[] = [{ strokes: [], undo: [] }];
+  private cur = 0; // the page on screen
   private drag: Drag | null = null;
   private listeners = new Set<() => void>();
   private nextId = 1;
+
+  /** Strokes on the page on screen, bottom to top. */
+  get strokes(): Stroke[] {
+    return this.pages[this.cur]!.strokes;
+  }
+  set strokes(v: Stroke[]) {
+    this.pages[this.cur]!.strokes = v;
+  }
+  private get undoStack(): Action[] {
+    return this.pages[this.cur]!.undo;
+  }
+
+  /** Strokes on any page (playback's page strip, tests). */
+  strokesOn(page: number): Stroke[] {
+    return this.pages[page]?.strokes ?? [];
+  }
+
+  /** Go to page n; n = pageCount() adds a new page. Not in the middle of an eraser drag. */
+  showPage(n: number): void {
+    if (this.drag || n < 0 || n > this.pages.length || n === this.cur) return;
+    if (n === this.pages.length) this.pages.push({ strokes: [], undo: [] });
+    this.cur = n;
+    this.onOp?.({ kind: 'page', n });
+    this.emit();
+  }
+
+  // Arrow properties so they can be passed straight to useSyncExternalStore.
+  readonly page = (): number => this.cur;
+  readonly pageCount = (): number => this.pages.length;
+  /** A new page only makes sense if the last one has something on it. */
+  readonly canAddPage = (): boolean => this.pages[this.pages.length - 1]!.strokes.length > 0;
 
   addStroke(color: number, width: number, points: number[], times: number[]): void {
     const stroke = { id: this.nextId++, color, width, points, times };
@@ -92,6 +129,7 @@ export class Board {
   apply(op: BoardOp): void {
     if (op.kind === 'stroke') return this.addStroke(op.color, op.width, op.points, op.times);
     if (op.kind === 'undo') return this.undo();
+    if (op.kind === 'page') return this.showPage(op.n);
     const p = op.points;
     if (p.length === 0) return;
     this.eraseStart(p[0]!, p[1]!, op.times[0]!, op.r);
@@ -102,7 +140,9 @@ export class Board {
   /** A copy to show an op that is still in progress, without touching this board. */
   clone(): Board {
     const b = new Board();
-    b.strokes = this.strokes.slice(); // its own array: adding a stroke to the copy must not touch this one
+    // Its own arrays: adding a stroke to the copy must not touch this board.
+    b.pages = this.pages.map((p) => ({ strokes: p.strokes.slice(), undo: [] }));
+    b.cur = this.cur;
     b.nextId = this.nextId;
     return b;
   }

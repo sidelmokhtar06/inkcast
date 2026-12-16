@@ -55,7 +55,7 @@ export class Recorder {
 
   /** Board ops go here. A stroke or eraser drag is logged when the finger lifts, but timed by its first point. */
   readonly log = (op: BoardOp): void => {
-    const t = op.kind === 'undo' ? this.time() : (op.times[0] ?? 0);
+    const t = op.kind === 'undo' || op.kind === 'page' ? this.time() : (op.times[0] ?? 0);
     this.ops.push({ ...op, t });
   };
 

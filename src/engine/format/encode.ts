@@ -9,6 +9,7 @@ const RTL = new Set(['ar', 'mey', 'fa', 'he', 'ur']);
 export function toRawEvents(ops: TimedOp[]): RawEvent[] {
   return ops.map((op): RawEvent => {
     if (op.kind === 'undo') return ['u', op.t];
+    if (op.kind === 'page') return ['p', op.t, op.n];
     if (op.kind === 'erase') return ['e', op.r, toPath(op.points, op.times)];
     return ['s', op.color, op.width, toPath(op.points, op.times)];
   });

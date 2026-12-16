@@ -5,7 +5,7 @@ import { StrokeSmoother, attachCapture } from '../engine/capture';
 import { formatTime } from '../engine/clock';
 import { Recorder, micPermission, type RecorderState, type Take } from '../engine/recorder';
 import { PALETTE, Renderer } from '../engine/render';
-import { t } from '../i18n';
+import { fill, t } from '../i18n';
 import { BackButton } from '../ui/BackButton';
 import { BoardFrame } from '../ui/BoardFrame';
 import { Icon } from '../ui/Icon';
@@ -26,6 +26,14 @@ export function Studio(props: { onDone: (take: Take) => void; onBack: () => void
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [askMic, setAskMic] = useState(false);
   const canUndo = useSyncExternalStore(board.subscribe, board.canUndo);
+  const page = useSyncExternalStore(board.subscribe, board.page);
+  const pageCount = useSyncExternalStore(board.subscribe, board.pageCount);
+  const canAddPage = useSyncExternalStore(board.subscribe, board.canAddPage);
+  // True while the pen is down: no page flip in the middle of a stroke (the board blocks it mid-erase).
+  const penDown = useRef(false);
+  const flip = (n: number) => {
+    if (!penDown.current) board.showPage(n);
+  };
   const rec = useSyncExternalStore(recorder.subscribe, recorder.getState);
   const live = rec === 'recording' || rec === 'paused';
 
@@ -60,6 +68,7 @@ export function Studio(props: { onDone: (take: Take) => void; onBack: () => void
           return;
         }
         strokeColor = current.current.color;
+        penDown.current = true;
         smoother = new StrokeSmoother();
         smoother.push(x, y);
         points = [x, y];
@@ -97,15 +106,23 @@ export function Studio(props: { onDone: (take: Take) => void; onBack: () => void
         board.addStroke(strokeColor, PEN_WIDTH, points, times);
         renderer.endLive();
         smoother = null;
+        penDown.current = false;
       },
     });
 
-    // Ctrl/Cmd+Z for teachers on a laptop.
+    // Keys for teachers on a laptop: Ctrl/Cmd+Z undo, PageUp/PageDown flip, N new page.
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         board.undo();
+        return;
       }
+      if (e.ctrlKey || e.metaKey || e.altKey || penDown.current) return;
+      if (e.key === 'PageUp') board.showPage(board.page() - 1);
+      else if (e.key === 'PageDown') board.showPage(Math.min(board.page() + 1, board.pageCount() - 1));
+      else if (e.key.toLowerCase() === 'n' && board.canAddPage()) board.showPage(board.pageCount());
+      else return;
+      e.preventDefault();
     };
     window.addEventListener('keydown', onKey);
 
@@ -172,6 +189,30 @@ export function Studio(props: { onDone: (take: Take) => void; onBack: () => void
           )}
         </header>
         <BoardFrame canvasRef={canvasRef} label={t('studio.board')} />
+
+        {/* Pages run left to right like the board itself, so this row never mirrors in RTL. */}
+        <nav aria-label={t('studio.pages')} dir="ltr" class="flex items-center justify-center gap-1 px-4 pt-1">
+          <ToolButton label={t('studio.prevPage')} disabled={page === 0} onClick={() => flip(page - 1)} plain>
+            <path d="M15 5l-7 7 7 7" />
+          </ToolButton>
+          <span aria-live="polite" class="min-w-24 text-center font-semibold tabular-nums">
+            {fill(t('studio.page'), { n: String(page + 1), m: String(pageCount) })}
+          </span>
+          <ToolButton label={t('studio.nextPage')} disabled={page >= pageCount - 1} onClick={() => flip(page + 1)} plain>
+            <path d="M9 5l7 7-7 7" />
+          </ToolButton>
+          <button
+            type="button"
+            disabled={!canAddPage}
+            onClick={() => flip(pageCount)}
+            class={`ms-2 flex h-11 items-center gap-1.5 rounded-full bg-kraft px-4 font-semibold disabled:opacity-40 ${FOCUS}`}
+          >
+            <Icon class="size-5">
+              <path d="M12 5v14 M5 12h14" />
+            </Icon>
+            {t('studio.newPage')}
+          </button>
+        </nav>
       </div>
 
       {/* Tools run along the short side of the screen: bottom in portrait, side in landscape. */}
@@ -333,6 +374,7 @@ function ToolButton(props: {
   label: string;
   pressed?: boolean;
   disabled?: boolean;
+  plain?: boolean; // on the desk, not the navy toolbar
   onClick: () => void;
   children: ComponentChildren;
 }) {
@@ -344,7 +386,7 @@ function ToolButton(props: {
       aria-pressed={props.pressed}
       disabled={props.disabled}
       onClick={props.onClick}
-      class={`grid size-11 place-items-center rounded-full aria-pressed:bg-paper aria-pressed:text-navy disabled:opacity-40 ${FOCUS}`}
+      class={`grid size-11 place-items-center rounded-full aria-pressed:bg-paper aria-pressed:text-navy disabled:opacity-40 ${props.plain ? 'text-navy' : ''} ${FOCUS}`}
     >
       <Icon class="size-6">{props.children}</Icon>
     </button>

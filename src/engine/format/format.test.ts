@@ -16,6 +16,9 @@ function sampleLesson(): Lesson {
     stroke(2, [[800, 600, 1200]]), // a dot
     { t: 2000, kind: 'erase', r: 60, points: [110, 105, 120, 105], times: [2000, 2050] },
     { t: 2500, kind: 'undo' },
+    { t: 2600, kind: 'page', n: 1 }, // a new page
+    stroke(0, [[300, 300, 2700]]),
+    { t: 2800, kind: 'page', n: 0 }, // back to the first
   ];
   const audio = new Blob([new Uint8Array([1, 2, 3, 4, 5])], { type: 'audio/webm;codecs=opus' });
   return lessonFromTake(
@@ -73,6 +76,18 @@ describe('round trip', () => {
   });
 });
 
+describe('older files', () => {
+  it('still opens a version 2 lesson (one page, no page events)', async () => {
+    const bytes = await tampered((m, ev) => {
+      m.version = 2;
+      ev.splice(4); // drop the page flips and the stroke on page 2
+    });
+    const back = decode(bytes);
+    expect(back.manifest.version).toBe(2);
+    expect(back.ops.some((op) => op.kind === 'page')).toBe(false);
+  });
+});
+
 describe('decode rejects bad files', () => {
   it('not a zip', () => {
     expect(codeOf(strToU8('hello'))).toBe('not-inkcast');
@@ -83,7 +98,7 @@ describe('decode rejects bad files', () => {
   });
 
   it('a lesson from a newer Inkcast', async () => {
-    expect(codeOf(await tampered((m) => (m.version = 3)))).toBe('newer-version');
+    expect(codeOf(await tampered((m) => (m.version = 4)))).toBe('newer-version');
   });
 
   it('a version 1 file (never released)', async () => {
@@ -140,6 +155,20 @@ describe('decode rejects bad files', () => {
 
   it('an event after the end of the lesson', async () => {
     expect(codeOf(await tampered((_, ev) => (ev[3][1] = 99_000)))).toBe('bad-events');
+  });
+
+  it('a page that skips ahead (page 3 when there are 2)', async () => {
+    expect(codeOf(await tampered((_, ev) => (ev[4][2] = 2)))).toBe('bad-events');
+  });
+
+  it('a page event in a version 2 file', async () => {
+    expect(codeOf(await tampered((m) => (m.version = 2)))).toBe('bad-events');
+  });
+
+  it('more than 50 pages', async () => {
+    const flips = (n: number) => Array.from({ length: n }, (_, i) => ['p', 2900, i + 1]);
+    expect(codeOf(await tampered((_, ev) => ev.push(...flips(49))))).toBe('ok'); // 50 pages
+    expect(codeOf(await tampered((_, ev) => ev.push(...flips(50))))).toBe('bad-events');
   });
 
   it('an unknown event', async () => {

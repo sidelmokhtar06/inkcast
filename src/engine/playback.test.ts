@@ -26,7 +26,7 @@ function session(): { live: Board; ops: TimedOp[] } {
   const live = new Board();
   const ops: TimedOp[] = [];
   let undoAt = 0;
-  live.onOp = (op) => ops.push({ ...op, t: op.kind === 'undo' ? undoAt : op.times[0]! });
+  live.onOp = (op) => ops.push({ ...op, t: op.kind === 'undo' || op.kind === 'page' ? undoAt : op.times[0]! });
 
   live.addStroke(0, 12, [0, 500, 500, 500, 1000, 500, 1500, 500], [0, 100, 200, 300]); // a line
   live.addStroke(1, 12, [700, 0, 700, 2000], [400, 500]); // crossing it
@@ -46,6 +46,24 @@ describe('replay = what the teacher saw', () => {
   it('rebuilds the exact live board from the log (strokes, erases, undo)', () => {
     const { live, ops } = session();
     expect(boardAt(ops, Infinity).strokes).toEqual(live.strokes);
+  });
+
+  it('follows page flips: every page ends up as the teacher left it', () => {
+    const { live, ops } = session();
+    let t = 4000;
+    live.onOp = (op) => ops.push({ ...op, t: op.kind === 'undo' || op.kind === 'page' ? t : op.times[0]! });
+    live.showPage(1);
+    live.addStroke(3, 12, [100, 100, 900, 100], [4100, 4200]);
+    t = 4300;
+    live.undo();
+    live.addStroke(0, 12, [100, 200, 900, 200], [4400, 4500]);
+    t = 4600;
+    live.showPage(0);
+    const end = boardAt(ops, Infinity);
+    expect(end.page()).toBe(0);
+    expect(end.strokesOn(0)).toEqual(live.strokesOn(0));
+    expect(end.strokesOn(1)).toEqual(live.strokesOn(1));
+    expect(boardAt(ops, 4450).page()).toBe(1); // mid-way, the student sees page 2
   });
 
   it('shows a stroke cut to the points written so far', () => {

@@ -2,6 +2,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { BOARD_H, BOARD_W, SCALE } from '../board';
 import {
   FORMAT,
+  MAX_PAGES,
   PALETTE_SIZE,
   SUBJECTS,
   VERSION,
@@ -71,12 +72,12 @@ export function decode(bytes: Uint8Array): Lesson {
   if (!isObj(raw) || raw.format !== FORMAT) fail('not-inkcast', 'not an Inkcast manifest');
   if (!isInt(raw.version, 1, Infinity)) fail('bad-manifest', 'version');
   if (raw.version > VERSION) fail('newer-version', `version ${raw.version}`);
-  if (raw.version < VERSION) fail('bad-manifest', `old version ${raw.version}`); // v1 was never released
+  if (raw.version < 2) fail('bad-manifest', `old version ${raw.version}`); // v1 was never released
   const manifest = readManifest(raw);
 
   const eventsBytes = files['events.json'];
   if (!eventsBytes) fail('bad-events', 'no events.json');
-  const ops = readEvents(parseJson(eventsBytes, 'bad-events'), manifest.duration);
+  const ops = readEvents(parseJson(eventsBytes, 'bad-events'), manifest.duration, manifest.version);
 
   const audio: Record<string, Blob> = {};
   for (const track of manifest.tracks) {
@@ -169,11 +170,12 @@ function readCheckpoint(c: unknown, duration: number): Checkpoint {
 
 // ── events ───────────────────────────────────────────────────────────────────────────────────
 
-function readEvents(raw: unknown, duration: number): TimedOp[] {
+function readEvents(raw: unknown, duration: number, version: number): TimedOp[] {
   if (!Array.isArray(raw) || raw.length > MAX_EVENTS) fail('bad-events', 'not a list');
   const ops: TimedOp[] = [];
   let lastT = 0;
   let totalPoints = 0;
+  let pages = 1;
 
   // A path is [x0, y0, t0, dx, dy, dt, …]: undo the differences, checking every point stays on the
   // board and time never goes back.
@@ -217,6 +219,12 @@ function readEvents(raw: unknown, duration: number): TimedOp[] {
     } else if (e[0] === 'u' && e.length === 2) {
       lastT = evInt(e[1], lastT, duration, 'undo time');
       ops.push({ t: lastT, kind: 'undo' });
+    } else if (e[0] === 'p' && e.length === 3 && version >= 3) {
+      // Page n: an existing page, or exactly the next new one (no gaps), at most MAX_PAGES.
+      lastT = evInt(e[1], lastT, duration, 'page time');
+      const n = evInt(e[2], 0, Math.min(pages, MAX_PAGES - 1), 'page');
+      if (n === pages) pages++;
+      ops.push({ t: lastT, kind: 'page', n });
     } else {
       fail('bad-events', 'unknown event');
     }

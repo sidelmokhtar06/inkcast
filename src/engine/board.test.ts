@@ -126,6 +126,52 @@ describe('Board', () => {
     expect(b.strokes[0]!.points).toHaveLength(22);
   });
 
+  it('each page has its own strokes and its own undo', () => {
+    const b = new Board();
+    hline(b, 0, 1000, 0);
+    expect(b.canAddPage()).toBe(true);
+    b.showPage(1); // a new page
+    expect([b.page(), b.pageCount(), b.strokes.length]).toEqual([1, 2, 0]);
+    expect(b.canAddPage()).toBe(false); // the new page is still empty
+    expect(b.canUndo()).toBe(false); // undo never reaches back to page 1
+    hline(b, 0, 1000, 500);
+    b.showPage(0);
+    b.eraseStart(500, 500, 0); // the line on page 2 is not here to erase
+    b.eraseEnd();
+    expect(b.strokesOn(1)).toHaveLength(1);
+    b.undo(); // undoes page 1's line
+    expect(b.strokes).toHaveLength(0);
+    expect(b.strokesOn(1)).toHaveLength(1);
+  });
+
+  it('only goes to an existing page or the next new one, and logs each flip', () => {
+    const b = new Board();
+    const ops: BoardOp[] = [];
+    b.onOp = (op) => ops.push(op);
+    b.showPage(5);
+    b.showPage(-1);
+    b.showPage(0); // already there
+    b.showPage(1);
+    expect(b.pageCount()).toBe(2);
+    expect(ops).toEqual([{ kind: 'page', n: 1 }]);
+  });
+
+  it('does not flip in the middle of an eraser drag', () => {
+    const b = new Board();
+    b.eraseStart(0, 0, 0);
+    b.showPage(1);
+    b.eraseEnd();
+    expect(b.pageCount()).toBe(1);
+  });
+
+  it('a clone keeps every page', () => {
+    const b = new Board();
+    hline(b, 0, 1000, 0);
+    b.showPage(1);
+    const copy = b.clone();
+    expect([copy.page(), copy.pageCount(), copy.strokesOn(0).length]).toEqual([1, 2, 1]);
+  });
+
   it('notifies subscribers on change', () => {
     const b = new Board();
     const fn = vi.fn();
