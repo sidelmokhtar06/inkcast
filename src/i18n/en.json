@@ -85,6 +85,7 @@
   "welcome.size": "This page of ink: {size} KB",
   "welcome.replay": "Tap the page to watch it again",
   "library.about": "What is Inkcast?",
+  "player.voice": "Voice",
   "player.resumed": "Continuing from step {n}",
   "player.startOver": "Start over",
   "library.progress": "Step {n} of {m}",

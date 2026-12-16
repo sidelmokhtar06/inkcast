@@ -6,6 +6,7 @@
 //   ELEVENLABS_API_KEY=... node scripts/make-voice.mjs --list            list your voices and their ids
 //   ELEVENLABS_API_KEY=... node scripts/make-voice.mjs                   make en-1/2/3.mp3 with a calm voice
 //   ELEVENLABS_API_KEY=... VOICE_ID=... node scripts/make-voice.mjs      the same, with the voice you pick
+//   ELEVENLABS_API_KEY=... node scripts/make-voice.mjs fr ar             French and Arabic (fr-1/2/3, ar-1/2/3)
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 
@@ -21,7 +22,23 @@ const TEXTS = {
     'We subtract three from both sides. Whatever we do to one side, we do to the other, so the equation stays balanced. Eleven minus three is eight, so two x equals eight. Now x is multiplied by two. So we divide both sides by two. Eight divided by two is four. x equals four.',
   'en-3':
     "Let's check our answer on a new page. We put four in place of x. Two times four is eight. Eight plus three is eleven. That's exactly the right side. So x equals four is correct. Well done!",
+  'fr-1':
+    "Résolvons cette équation : deux x plus trois égale onze. Notre but, c'est d'avoir x tout seul. Pour l'instant, on ajoute trois à deux x. Alors, que peut-on faire des deux côtés pour l'enlever ? Réfléchis avant de continuer.",
+  'fr-2':
+    "On soustrait trois des deux côtés. Ce qu'on fait d'un côté, on le fait de l'autre, pour garder l'équilibre. Onze moins trois égale huit, donc deux x égale huit. Maintenant, x est multiplié par deux. Alors on divise les deux côtés par deux. Huit divisé par deux égale quatre. x égale quatre.",
+  'fr-3':
+    'Vérifions notre réponse sur une nouvelle page. On remplace x par quatre. Deux fois quatre égale huit. Huit plus trois égale onze. C’est exactement le côté droit. Donc x égale quatre, c’est juste. Bravo !',
+  'ar-1':
+    'لِنَحُلَّ هذه المعادلة: اثنان إكس زائد ثلاثة يساوي أحد عشر. هدفنا أن نجعل إكس وحده. الآن، ثلاثة مضافة إلى اثنين إكس. فماذا نفعل في الطرفين للتخلص منها؟ فكّر قبل أن تُكمل.',
+  'ar-2':
+    'نطرح ثلاثة من الطرفين. ما نفعله في طرف نفعله في الطرف الآخر، حتى تبقى المعادلة متوازنة. أحد عشر ناقص ثلاثة يساوي ثمانية، إذن اثنان إكس يساوي ثمانية. الآن إكس مضروب في اثنين، فنقسم الطرفين على اثنين. ثمانية على اثنين يساوي أربعة. إكس يساوي أربعة.',
+  'ar-3':
+    'لنتحقق من الجواب في صفحة جديدة. نعوّض إكس بأربعة. اثنان في أربعة يساوي ثمانية. ثمانية زائد ثلاثة يساوي أحد عشر. وهذا هو الطرف الأيمن تمامًا. إذن إكس يساوي أربعة صحيح. أحسنت!',
 };
+
+// Which languages to make: `node scripts/make-voice.mjs fr ar` makes only those. Default: English.
+const LANGS = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+const wanted = LANGS.length ? LANGS : ['en'];
 
 if (!KEY) {
   console.error('Set ELEVENLABS_API_KEY in your terminal first (see the top of this file).');
@@ -52,7 +69,7 @@ const chosen = VOICE
 console.log(`Voice: ${about(chosen)}`);
 
 mkdirSync('scripts/sample-voice', { recursive: true });
-for (const [name, text] of Object.entries(TEXTS)) {
+for (const [name, text] of Object.entries(TEXTS).filter(([n]) => wanted.includes(n.split('-')[0]))) {
   const res = await fetch(`${API}/text-to-speech/${chosen.voice_id}?output_format=mp3_44100_128`, {
     method: 'POST',
     headers: { 'xi-api-key': KEY, 'content-type': 'application/json', accept: 'audio/mpeg' },

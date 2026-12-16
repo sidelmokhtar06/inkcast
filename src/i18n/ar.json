@@ -85,6 +85,7 @@
   "welcome.size": "حبر هذه الصفحة: {size} كيلوبايت",
   "welcome.replay": "اضغط على الصفحة لمشاهدتها مرة أخرى",
   "library.about": "ما هو Inkcast؟",
+  "player.voice": "الصوت",
   "player.resumed": "متابعة من الخطوة {n}",
   "player.startOver": "ابدأ من جديد",
   "library.progress": "الخطوة {n} من {m}",

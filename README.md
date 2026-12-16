@@ -28,6 +28,9 @@ mode, and Android Chrome can install it).
 - The step's note is shown under the board and read by screen readers, for students who can't hear
   the voice or who read the teaching language better than they hear it.
 - While paused, look back at earlier pages.
+- Pick the voice's language when a lesson has several: the same handwriting, explained in English,
+  French or Arabic. The ink keeps pace with each voice step by step, and the notes and questions
+  follow the chosen language. The sample lesson has all three (about 0.5 MB in total).
 - High contrast, black on white or white on black (for students who find a bright page glaring),
   with stronger, thicker ink. One button in the Library and the Player steps through the looks;
   it also turns on by itself if the phone asks for more contrast, and follows the phone's dark mode.

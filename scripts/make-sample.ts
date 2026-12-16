@@ -179,15 +179,40 @@ const STEPS: Item[][] = [
   ],
 ];
 
-const NOTES = ['2x + 3 = 11: get x on its own', 'Subtract 3, then divide by 2: x = 4', 'Check: 2 × 4 + 3 = 11'];
+// Maths always reads left to right, also inside Arabic: without this, "2x + 3 = 11" in an Arabic line is
+// shown as "11 = 3 + 2x". U+2066…U+2069 (left-to-right isolate) are invisible marks that keep it as written.
+const ltr = (math: string) => `\u2066${math}\u2069`;
 
-const QUESTION = {
-  question: 'What do we do to both sides?',
-  choices: ['Subtract 3', 'Divide by 2', 'Add 3'],
-  answer: 0,
-  hint: 'What cancels "+ 3"?',
-  explain: 'Subtracting 3 removes the + 3 and keeps both sides equal.',
-};
+// The lesson's text in each voice's language. Arabic lines start with an Arabic word, so the phone
+// lays them out right to left (a line starting with "2x" would be read as left to right).
+const TEXT = {
+  en: {
+    title: 'Solving 2x + 3 = 11',
+    notes: ['2x + 3 = 11: get x on its own', 'Subtract 3, then divide by 2: x = 4', 'Check: 2 × 4 + 3 = 11'],
+    question: 'What do we do to both sides?',
+    choices: ['Subtract 3', 'Divide by 2', 'Add 3'],
+    hint: 'What cancels "+ 3"?',
+    explain: 'Subtracting 3 removes the + 3 and keeps both sides equal.',
+  },
+  fr: {
+    title: 'Résoudre 2x + 3 = 11',
+    notes: ['2x + 3 = 11 : isoler x', 'On soustrait 3, puis on divise par 2 : x = 4', 'Vérification : 2 × 4 + 3 = 11'],
+    question: 'Que fait-on des deux côtés ?',
+    choices: ['Soustraire 3', 'Diviser par 2', 'Ajouter 3'],
+    hint: 'Qu’est-ce qui annule « + 3 » ?',
+    explain: 'Soustraire 3 enlève le + 3 et garde les deux côtés égaux.',
+  },
+  ar: {
+    title: `حل المعادلة ${ltr('2x + 3 = 11')}`,
+    notes: [`نريد ${ltr('x')} وحده في ${ltr('2x + 3 = 11')}`, `نطرح 3 ثم نقسم على 2: ${ltr('x = 4')}`, `التحقق: ${ltr('2 × 4 + 3 = 11')}`],
+    question: 'ماذا نفعل في الطرفين؟',
+    choices: ['نطرح 3', 'نقسم على 2', 'نضيف 3'],
+    hint: 'ما الذي يلغي «+ 3»؟',
+    explain: 'طرح 3 يزيل + 3 ويُبقي الطرفين متساويين.',
+  },
+} as const;
+type VoiceLang = keyof typeof TEXT;
+const ANSWER = 0; // "Subtract 3", first in every language
 
 // ---------- Voice ----------
 
@@ -199,35 +224,49 @@ function ms(file: string): number {
   return Math.round(Number(String(out).trim()) * 1000);
 }
 
-const clips = [1, 2, 3].map((n, i) => {
-  const src = join(VOICE_DIR, `en-${n}.mp3`);
+/** The 3 step clips for a language, or null if they aren't all there. */
+function clipsFor(lang: VoiceLang): string[] | null {
   if (silent) {
-    const f = join(work, `silent-${n}.wav`);
-    execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=mono', '-t', String(SILENT_MS[i]! / 1000), f]);
-    return f;
+    if (lang !== 'en') return null;
+    return [1, 2, 3].map((n, i) => {
+      const f = join(work, `silent-${n}.wav`);
+      execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=mono', '-t', String(SILENT_MS[i]! / 1000), f]);
+      return f;
+    });
   }
-  if (!existsSync(src)) throw new Error(`Missing ${src} (or run with --silent)`);
-  return src;
-});
+  const files = [1, 2, 3].map((n) => join(VOICE_DIR, `${lang}-${n}.mp3`));
+  return files.every((f) => existsSync(f)) ? files : null;
+}
 
-// Each clip, then a short silence: that's one step. All joined into one mono Opus voice at 24 kbps,
-// about what the phone records (speech stays clear; a minute is ~180 KB).
-const stepLens = clips.map((f) => ms(f) + GAP_MS);
-const voice = join(work, 'en.webm');
-const pads = clips.map((_, i) => `[${i}:a]aresample=48000,aformat=channel_layouts=mono,apad=pad_dur=${GAP_MS / 1000}[a${i}]`);
-execFileSync('ffmpeg', [
-  '-v', 'error',
-  ...clips.flatMap((f) => ['-i', f]),
-  '-filter_complex', `${pads.join(';')};${clips.map((_, i) => `[a${i}]`).join('')}concat=n=${clips.length}:v=0:a=1[out]`,
-  '-map', '[out]', '-c:a', 'libopus', '-b:a', '24k', '-application', 'voip', voice,
-]);
-const audioBytes = readFileSync(voice);
-const duration = ms(voice);
+/**
+ * Each clip, then a short silence: that's one step. All joined into one mono Opus voice at 24 kbps,
+ * about what the phone records (speech stays clear; a minute is ~180 KB).
+ * Returns the file, its length and where each step starts in it.
+ */
+function buildVoice(lang: VoiceLang, clips: string[]): { bytes: Buffer; duration: number; starts: number[] } {
+  const out = join(work, `${lang}.webm`);
+  const pads = clips.map((_, i) => `[${i}:a]aresample=48000,aformat=channel_layouts=mono,apad=pad_dur=${GAP_MS / 1000}[a${i}]`);
+  execFileSync('ffmpeg', [
+    '-v', 'error',
+    ...clips.flatMap((f) => ['-i', f]),
+    '-filter_complex', `${pads.join(';')};${clips.map((_, i) => `[a${i}]`).join('')}concat=n=${clips.length}:v=0:a=1[out]`,
+    '-map', '[out]', '-c:a', 'libopus', '-b:a', '24k', '-application', 'voip', out,
+  ]);
+  const starts = [0];
+  for (const f of clips.slice(0, -1)) starts.push(starts[starts.length - 1]! + ms(f) + GAP_MS);
+  return { bytes: readFileSync(out), duration: ms(out), starts };
+}
+
+// English sets the lesson's timeline: the ink is timed to it. Other voices are lined up step by step.
+const enClips = clipsFor('en');
+if (!enClips) throw new Error(`Missing ${VOICE_DIR}/en-{1,2,3}.mp3 (or run with --silent)`);
+const en = buildVoice('en', enClips);
+const audioBytes = en.bytes;
+const duration = en.duration;
 
 // ---------- Ink, timed to the steps ----------
 
-const steps = [0];
-for (const len of stepLens.slice(0, -1)) steps.push(steps[steps.length - 1]! + len);
+const steps = en.starts;
 
 const ops: TimedOp[] = [];
 STEPS.forEach((items, s) => {
@@ -254,12 +293,40 @@ const lesson = lessonFromTake(
     audio: new Blob([audioBytes], { type: 'audio/webm;codecs=opus' }),
     duration,
     steps,
-    notes: NOTES,
-    questions: [{ ...QUESTION, t: steps[1]! }], // asked at the end of step 1
+    notes: [...TEXT.en.notes],
+    questions: [{ ...TEXT.en, choices: [...TEXT.en.choices], answer: ANSWER, t: steps[1]! }], // asked at the end of step 1
   },
-  { title: 'Solving 2x + 3 = 11', subject: 'maths', lang: 'en', level: 'Grade 8', teacher: 'Inkcast sample' },
+  { title: TEXT.en.title, subject: 'maths', lang: 'en', level: 'Grade 8', teacher: 'Inkcast sample' },
 );
-lesson.manifest.id = 'sample-2x-plus-3'; // fixed, so the sample is the same lesson on every phone
+const m = lesson.manifest;
+m.id = 'sample-2x-plus-3'; // fixed, so the sample is the same lesson on every phone
+
+// The same lesson in other voices: anchored at every step start, so within each step the ink keeps
+// pace with that voice (format/types.ts: Track.timeMap). The text follows each voice's language.
+const voices: string[] = ['en'];
+for (const lang of ['fr', 'ar'] as const) {
+  const clips = clipsFor(lang);
+  if (!clips) continue;
+  const v = buildVoice(lang, clips);
+  const file = `audio/${lang}.webm`;
+  const timeMap: [number, number][] = steps.map((t, i) => [Math.min(v.starts[i]!, v.duration), t]);
+  timeMap.push([v.duration, duration]);
+  m.tracks.push({ lang, dir: lang === 'ar' ? 'rtl' : 'ltr', file, mime: 'audio/webm;codecs=opus', bytes: v.bytes.length, duration: v.duration, timeMap });
+  lesson.audio[file] = new Blob([v.bytes], { type: 'audio/webm;codecs=opus' });
+  voices.push(`${lang} ${(v.duration / 1000).toFixed(1)} s`);
+}
+// Titles, notes and the question in every language we have text for (also without its voice: the
+// Library and Player show the UI language's title when there is one).
+for (const lang of ['fr', 'ar'] as const) {
+  const x = TEXT[lang];
+  m.title[lang] = x.title;
+  m.captions[lang] = [...x.notes];
+  const q = m.checkpoints[0]!;
+  q.question[lang] = x.question;
+  x.choices.forEach((c, i) => (q.choices[i]![lang] = c));
+  q.hint![lang] = x.hint;
+  q.explain![lang] = x.explain;
+}
 
 const bytes = await encode(lesson);
 decode(bytes); // the app will check it like any imported file: make sure it passes here first
@@ -268,6 +335,7 @@ writeFileSync(OUT, bytes);
 const strokes = ops.filter((o) => o.kind === 'stroke').length;
 console.log(
   `${OUT}: ${(bytes.length / 1024).toFixed(0)} KB (voice ${(audioBytes.length / 1024).toFixed(0)} KB), ` +
+    `voices: ${voices.join(', ')}; ` +
     `${(duration / 1000).toFixed(1)} s, steps at ${steps.map((t) => (t / 1000).toFixed(1)).join(' / ')} s, ${strokes} strokes` +
     (silent ? ' [SILENT PLACEHOLDER]' : ''),
 );

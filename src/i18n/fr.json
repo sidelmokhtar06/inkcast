@@ -85,6 +85,7 @@
   "welcome.size": "Cette page d'encre : {size} Ko",
   "welcome.replay": "Touchez la page pour la revoir",
   "library.about": "Qu'est-ce qu'Inkcast ?",
+  "player.voice": "Voix",
   "player.resumed": "Reprise à l'étape {n}",
   "player.startOver": "Recommencer",
   "library.progress": "Étape {n} sur {m}",

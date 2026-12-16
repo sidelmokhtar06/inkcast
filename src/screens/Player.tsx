@@ -5,8 +5,9 @@ import type { Lesson, Localized } from '../engine/format/types';
 import { nextCheckpoint } from '../engine/checkpoints';
 import { Playback } from '../engine/playback';
 import { cleanSteps, resumePoint, stepAt, stepRange } from '../engine/steps';
+import { toLesson, toVoice } from '../engine/timemap';
 import { getProgress, saveProgress } from '../store/db';
-import { fill, pick, pickLang, t } from '../i18n';
+import { VOICE_LANGS, currentLang, fill, pick, pickLang, t } from '../i18n';
 import { BackButton } from '../ui/BackButton';
 import { ContrastToggle } from '../ui/ContrastToggle';
 import { BoardFrame } from '../ui/BoardFrame';
@@ -24,7 +25,12 @@ const SPEEDS = [0.75, 1, 1.25];
  */
 export function Player(props: { lesson: Lesson; onBack: () => void }) {
   const { manifest, ops } = props.lesson;
-  const track = manifest.tracks[0]!; // decode() guarantees at least one track, with its audio
+  const tracks = manifest.tracks; // decode() guarantees at least one, each with its audio
+  // The voice: the app's language if the lesson has it, else the teacher's first voice.
+  const [voice, setVoice] = useState(() => Math.max(0, tracks.findIndex((v) => v.lang === currentLang())));
+  const track = tracks[voice] ?? tracks[0]!;
+  const trackRef = useRef(track);
+  trackRef.current = track;
   const duration = manifest.duration;
   const steps = useMemo(() => cleanSteps(manifest.steps, duration), [props.lesson]);
   // The teacher's step notes, in the voice's language if there, else whichever language there is.
@@ -34,8 +40,10 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
     const lang = byLang[track.lang] ? track.lang : Object.keys(byLang)[0];
     const lines = lang ? byLang[lang]! : [];
     return { lang, lines: steps.map((start) => lines[manifest.steps.lastIndexOf(start)] ?? '') };
-  }, [props.lesson]);
-  const url = useMemo(() => URL.createObjectURL(props.lesson.audio[track.file]!), [props.lesson]);
+  }, [props.lesson, voice]);
+  const urls = useMemo(() => tracks.map((v) => URL.createObjectURL(props.lesson.audio[v.file]!)), [props.lesson]);
+  // While switching voice: where the lesson was, and whether it was playing, to carry on there.
+  const switching = useRef<{ at: number; play: boolean } | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -63,7 +71,17 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
   const stepModeRef = useRef(stepMode);
   stepModeRef.current = stepMode;
 
-  useEffect(() => () => URL.revokeObjectURL(url), [url]);
+  useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls]);
+
+  /** Lesson time now (ms), read from the voice through its timeMap. Whole ms, so a stop point set
+   *  exactly is read back exactly (no 15999.9999 that falls in the step before). */
+  function now(): number {
+    return Math.round(toLesson(trackRef.current.timeMap, audioRef.current!.currentTime * 1000));
+  }
+  /** Puts the voice where it says lesson time ms. */
+  function go(ms: number): void {
+    audioRef.current!.currentTime = toVoice(trackRef.current.timeMap, ms) / 1000;
+  }
 
   useEffect(() => {
     const audio = audioRef.current!;
@@ -72,8 +90,8 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
     const ro = new ResizeObserver(() => playback.resize());
     ro.observe(canvasRef.current!);
 
-    // The audio element is the clock: the ink, timeline and step all follow its currentTime.
-    // (The track's timeMap is the identity until a second voice exists.)
+    // The audio element is the clock: the ink, timeline and step all follow its currentTime, mapped
+    // to lesson time through the voice's timeMap (the identity for the voice that was recorded).
     const sync = (ms: number) => {
       playback.render(ms);
       rangeRef.current!.value = String(Math.round(ms));
@@ -89,7 +107,7 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
       setPageCount(playback.pageCount());
       setLooking(playback.lookingAt());
     };
-    const draw = () => sync(audio.currentTime * 1000);
+    const draw = () => sync(now());
 
     let raf = 0;
     /** At the stop point: stop exactly on it (the frame may have run a few ms past) and show its card. */
@@ -98,14 +116,14 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
       if (!stop || ms < stop.at) return ms;
       stopAt.current = null;
       audio.pause();
-      audio.currentTime = stop.at / 1000;
+      go(stop.at);
       if (stop.ask >= 0)
         setAsking(stop.ask); // a question (it wins over the step card)
       else setDone(stepAt(steps, stop.at - 1));
       return stop.at;
     };
     const frame = () => {
-      sync(reached(audio.currentTime * 1000));
+      sync(reached(now()));
       raf = audio.paused ? 0 : requestAnimationFrame(frame);
     };
     // The student's place, kept on the phone so they can continue after closing the app. Saved on every
@@ -114,7 +132,7 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
     const save = () =>
       void saveProgress({
         id: manifest.id,
-        at: finished.current && audio.ended ? 0 : Math.round(audio.currentTime * 1000),
+        at: finished.current && audio.ended ? 0 : now(),
         answered: [...answered.current],
         finished: finished.current,
       }).catch(() => {}); // storage full or blocked: they just start from the beginning next time
@@ -136,9 +154,19 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
       if (!raf) raf = requestAnimationFrame(frame);
     };
     const onPause = () => {
+      if (switching.current) return; // changing voice: not a real pause
       setPlaying(false);
       draw(); // the exact stop position
       save();
+    };
+    // A new voice has loaded: go to the same moment of the lesson, and play on if it was playing.
+    const onLoaded = () => {
+      const was = switching.current;
+      if (!was) return;
+      switching.current = null;
+      go(was.at);
+      if (was.play) void audio.play();
+      else draw();
     };
     const onSeeked = () => {
       if (!audio.paused) armStop();
@@ -149,6 +177,7 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
     audio.addEventListener('seeked', onSeeked);
     audio.addEventListener('ended', onEnded);
     document.addEventListener('visibilitychange', onHide);
+    audio.addEventListener('loadedmetadata', onLoaded);
     draw();
 
     // Continue where the student left off: from the start of that step, with their answers kept.
@@ -160,7 +189,7 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
         answered.current = new Set(p.answered);
         const from = resumePoint(steps, p.at, duration);
         if (from <= 0 || !audio.paused) return;
-        audio.currentTime = from / 1000;
+        go(from);
         playback.render(from); // show the ink at once, before the audio catches up
         setResumed(stepAt(steps, from) + 1);
       })
@@ -173,6 +202,7 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
       audio.removeEventListener('seeked', onSeeked);
       audio.removeEventListener('ended', onEnded);
       document.removeEventListener('visibilitychange', onHide);
+      audio.removeEventListener('loadedmetadata', onLoaded);
       gone = true;
       save(); // leaving the lesson
       ro.disconnect();
@@ -191,7 +221,7 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
    * mode the end of the step now playing (never after the last step), whichever comes first.
    */
   function armStop() {
-    const ms = audioRef.current!.currentTime * 1000;
+    const ms = now();
     const i = stepAt(steps, ms);
     const stepEnd = stepModeRef.current && i < steps.length - 1 ? stepRange(steps, i, duration)[1] : Infinity;
     const q = nextCheckpoint(checkpoints, ms, answered.current);
@@ -217,8 +247,16 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
     setDone(null);
     setAsking(null);
     playbackRef.current?.look(null);
-    audioRef.current!.currentTime = ms / 1000;
+    go(ms);
     playbackRef.current?.render(ms); // show the ink at once, before the audio catches up
+  }
+
+  /** Another language: the same ink, the same moment, a different voice. */
+  function chooseVoice(i: number) {
+    if (i === voice) return;
+    const audio = audioRef.current!;
+    switching.current = { at: now(), play: !audio.paused };
+    setVoice(i); // the new src loads; onLoaded carries on from the same moment
   }
 
   /** From the very beginning, every question asked again. */
@@ -235,13 +273,13 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
 
   /** Back to the start of this step; if it only just started (< 2 s), to the step before. */
   function prevStep() {
-    const ms = audioRef.current!.currentTime * 1000;
+    const ms = now();
     const i = stepAt(steps, ms);
     seek(i > 0 && ms - steps[i]! < 2000 ? steps[i - 1]! : steps[i]!);
   }
 
   function nextStep() {
-    const i = stepAt(steps, audioRef.current!.currentTime * 1000);
+    const i = stepAt(steps, now());
     if (i < steps.length - 1) seek(steps[i + 1]!);
   }
 
@@ -273,7 +311,7 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
     // Portrait: board on top, controls below. Landscape (phone on its side, tablet, laptop): the board
     // takes the full height, and the title and controls sit in a column beside it.
     <main class="grid h-dvh grid-rows-[auto_minmax(0,1fr)_auto] bg-desk landscape:grid-cols-[minmax(0,1fr)_20rem] landscape:grid-rows-[auto_minmax(0,1fr)]">
-      <header class="flex min-h-14 items-center gap-2 px-4 pt-[env(safe-area-inset-top)] landscape:col-start-2 landscape:row-start-1">
+      <header class="flex min-h-14 flex-wrap items-center gap-2 px-4 pt-[env(safe-area-inset-top)] landscape:col-start-2 landscape:row-start-1">
         <BackButton onClick={props.onBack} />
         <h1 lang={pickLang(manifest.title)} dir="auto" class="min-w-0 flex-1 truncate font-semibold">
           {pick(manifest.title)}
@@ -288,13 +326,37 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
           <span dir="ltr">{speed}×</span>
         </button>
         <ContrastToggle />
+        {/* One drawing, several voices: the student picks the language they understand best. */}
+        {tracks.length > 1 && (
+          <div role="group" aria-label={t('player.voice')} class="flex basis-full items-center gap-2 pb-1">
+            <span class="text-sm font-semibold text-muted">{t('player.voice')}</span>
+            <div class="flex rounded-full bg-kraft p-1">
+              {tracks.map((v, i) => {
+                const info = VOICE_LANGS.find((l) => l.code === v.lang);
+                return (
+                  <button
+                    type="button"
+                    key={v.lang}
+                    lang={v.lang}
+                    aria-label={info?.name ?? v.lang}
+                    aria-pressed={i === voice}
+                    onClick={() => chooseVoice(i)}
+                    class={`h-11 min-w-11 rounded-full px-3 font-semibold aria-pressed:bg-navy aria-pressed:text-paper ${FOCUS}`}
+                  >
+                    {info?.short ?? v.lang.toUpperCase()}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </header>
 
       <div class="flex min-h-0 min-w-0 flex-col landscape:col-start-1 landscape:row-span-2 landscape:row-start-1">
         {/* For screen readers, the board is described by the step's note when there is one. */}
         <BoardFrame canvasRef={canvasRef} label={note || t('studio.board')} />
       </div>
-      <audio ref={audioRef} src={url} preload="auto" />
+      <audio ref={audioRef} src={urls[voice]} preload="auto" />
 
       <div class="flex flex-col landscape:col-start-2 landscape:row-start-2 landscape:justify-center landscape:overflow-y-auto">
         {/* The step's note, for students who can't hear the voice or read better than they listen.
