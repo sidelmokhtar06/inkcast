@@ -1,0 +1,14 @@
+// Cloudflare Worker that serves the built app (dist/) on inkcast.xyz.
+{
+  "name": "inkcast",
+  "main": "worker/redirect.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    // Unknown paths get index.html, as before.
+    "not_found_handling": "single-page-application",
+    // Run worker/redirect.ts on every request, so it can send the old workers.dev link to inkcast.xyz.
+    "run_worker_first": true
+  }
+}

@@ -6,7 +6,7 @@ strokes and a small voice track, not a video. A 10-minute lesson is about 2 MB i
 
 Built solo for **Ryze Hacks 2026** (Accessible Education track).
 
-**▶ Try it: https://inkcast.xyz** (backup link: https://inkcast.sidi-elmokhtar.workers.dev). Open it once online. After that it works in
+**▶ Try it: https://inkcast.xyz.** Open it once online. After that it works in
 airplane mode, and Android Chrome can install it like an app. A sample lesson is already inside.
 
 **🎬 Demo video (2:37): https://youtu.be/nI8U9NOIbQY**
