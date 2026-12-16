@@ -135,5 +135,15 @@
   "player.notQuite": "Not quite.",
   "player.tryAgain": "Try another answer.",
   "player.right": "Right!",
-  "player.continue": "Continue"
+  "player.continue": "Continue",
+  "voice.add": "Add a voice",
+  "voice.intro": "Record this lesson in another language. The writing replays step by step while you talk. Tap Next step when you have explained it.",
+  "voice.lang": "Your language",
+  "voice.start": "Start recording",
+  "voice.step": "Step {n} of {m}",
+  "voice.next": "Next step",
+  "voice.finish": "Finish and save",
+  "voice.full": "This lesson can't take another voice.",
+  "voice.lost": "Recording stopped: another app took the microphone. Start again when it's free.",
+  "voice.failed": "The voice couldn't be saved. Try again."
 }

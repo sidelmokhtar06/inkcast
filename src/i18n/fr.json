@@ -135,5 +135,15 @@
   "player.notQuite": "Pas tout à fait.",
   "player.tryAgain": "Essayez une autre réponse.",
   "player.right": "Bravo !",
-  "player.continue": "Continuer"
+  "player.continue": "Continuer",
+  "voice.add": "Ajouter une voix",
+  "voice.intro": "Enregistrez cette leçon dans une autre langue. L'écriture rejoue étape par étape pendant que vous parlez. Touchez Étape suivante quand vous l'avez expliquée.",
+  "voice.lang": "Votre langue",
+  "voice.start": "Commencer l'enregistrement",
+  "voice.step": "Étape {n} sur {m}",
+  "voice.next": "Étape suivante",
+  "voice.finish": "Terminer et enregistrer",
+  "voice.full": "Cette leçon ne peut pas recevoir d'autre voix.",
+  "voice.lost": "L'enregistrement s'est arrêté : une autre application a pris le micro. Recommencez quand il est libre.",
+  "voice.failed": "La voix n'a pas pu être enregistrée. Réessayez."
 }

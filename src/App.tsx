@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'preact/compat';
 import { decode } from './engine/format/decode';
 import type { Lesson } from './engine/format/types';
 import type { Take } from './engine/recorder';
+import { AddVoice } from './screens/AddVoice';
 import { Library, importError } from './screens/Library';
 import { Player } from './screens/Player';
 import { Save } from './screens/Save';
@@ -18,7 +19,8 @@ type Screen =
   | { name: 'library'; notice?: string }
   | { name: 'studio' }
   | { name: 'save'; take: Take }
-  | { name: 'play'; lesson: Lesson };
+  | { name: 'play'; lesson: Lesson }
+  | { name: 'voice'; lesson: Lesson };
 
 const WELCOMED = 'inkcast.welcomed';
 
@@ -101,6 +103,21 @@ export function App() {
     case 'save':
       return <Save take={screen.take} onSaved={toLibrary} onDiscard={toLibrary} />;
     case 'play':
-      return <Player lesson={screen.lesson} onBack={toLibrary} />;
+      return (
+        <Player
+          key={screen.lesson.manifest.tracks.length} // a new voice: start fresh with it
+          lesson={screen.lesson}
+          onBack={toLibrary}
+          onAddVoice={() => setScreen({ name: 'voice', lesson: screen.lesson })}
+        />
+      );
+    case 'voice':
+      return (
+        <AddVoice
+          lesson={screen.lesson}
+          onBack={() => setScreen({ name: 'play', lesson: screen.lesson })}
+          onDone={(lesson) => setScreen({ name: 'play', lesson })}
+        />
+      );
   }
 }

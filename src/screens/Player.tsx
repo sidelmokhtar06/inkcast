@@ -23,7 +23,7 @@ const SPEEDS = [0.75, 1, 1.25];
  * Watches a lesson. Step mode (on by default) stops the voice at the end of each step, so a
  * student can copy the board or think before going on.
  */
-export function Player(props: { lesson: Lesson; onBack: () => void }) {
+export function Player(props: { lesson: Lesson; onBack: () => void; onAddVoice: () => void }) {
   const { manifest, ops } = props.lesson;
   const tracks = manifest.tracks; // decode() guarantees at least one, each with its audio
   // The voice: the app's language if the lesson has it, else the teacher's first voice.
@@ -329,29 +329,42 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
         </button>
         <ContrastToggle />
         {/* One drawing, several voices: the student picks the language they understand best. */}
-        {tracks.length > 1 && (
-          <div role="group" aria-label={t('player.voice')} class="flex basis-full items-center gap-2 pb-1">
-            <span class="text-sm font-semibold text-muted">{t('player.voice')}</span>
-            <div class="flex rounded-full bg-kraft p-1">
-              {tracks.map((v, i) => {
-                const info = VOICE_LANGS.find((l) => l.code === v.lang);
-                return (
-                  <button
-                    type="button"
-                    key={v.lang}
-                    lang={v.lang}
-                    aria-label={info?.name ?? v.lang}
-                    aria-pressed={i === voice}
-                    onClick={() => chooseVoice(i)}
-                    class={`h-11 min-w-11 rounded-full px-3 font-semibold aria-pressed:bg-navy aria-pressed:text-paper ${FOCUS}`}
-                  >
-                    {info?.short ?? v.lang.toUpperCase()}
-                  </button>
-                );
-              })}
+        {/* Another teacher can record the same lesson in their language (AddVoice). */}
+        <div class="flex basis-full flex-wrap items-center gap-2 pb-1">
+          {tracks.length > 1 && (
+            <div role="group" aria-label={t('player.voice')} class="flex items-center gap-2">
+              <span class="text-sm font-semibold text-muted">{t('player.voice')}</span>
+              <div class="flex rounded-full bg-kraft p-1">
+                {tracks.map((v, i) => {
+                  const info = VOICE_LANGS.find((l) => l.code === v.lang);
+                  return (
+                    <button
+                      type="button"
+                      key={v.lang}
+                      lang={v.lang}
+                      aria-label={info?.name ?? v.lang}
+                      aria-pressed={i === voice}
+                      onClick={() => chooseVoice(i)}
+                      class={`h-11 min-w-11 rounded-full px-3 font-semibold aria-pressed:bg-navy aria-pressed:text-paper ${FOCUS}`}
+                    >
+                      {info?.short ?? v.lang.toUpperCase()}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
-        )}
+          )}
+          <button
+            type="button"
+            onClick={props.onAddVoice}
+            class={`flex h-11 items-center gap-1 rounded-full px-3 text-sm font-semibold ${FOCUS}`}
+          >
+            <Icon class="size-5">
+              <path d="M12 5v14 M5 12h14" />
+            </Icon>
+            {t('voice.add')}
+          </button>
+        </div>
       </header>
 
       <div class="flex min-h-0 min-w-0 flex-col landscape:col-start-1 landscape:row-span-2 landscape:row-start-1">

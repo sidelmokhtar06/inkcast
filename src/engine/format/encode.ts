@@ -3,7 +3,7 @@ import { BOARD_H, BOARD_W, SCALE } from '../board';
 import { FORMAT, VERSION, type Lesson, type RawEvent, type Subject, type TimedOp } from './types';
 
 // Languages written right to left (Hassaniya, "mey", is written in Arabic script).
-const RTL = new Set(['ar', 'mey', 'fa', 'he', 'ur']);
+export const RTL = new Set(['ar', 'mey', 'fa', 'he', 'ur']);
 
 // Hebrew, Arabic, Syriac, Thaana… letters: text with any of these is shown right to left.
 const RTL_CHAR = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
