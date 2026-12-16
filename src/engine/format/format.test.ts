@@ -1,7 +1,7 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { DecodeError, decode } from './decode';
-import { encode, lessonFromTake, toRawEvents } from './encode';
+import { encode, isolateMath, lessonFromTake, toRawEvents } from './encode';
 import type { Lesson, TimedOp } from './types';
 
 function stroke(color: number, pts: [number, number, number][]): TimedOp {
@@ -239,5 +239,35 @@ describe('size', () => {
     const bytes = await encode(lesson);
     expect(bytes.length).toBeLessThan(150_000);
     expect(decode(bytes).ops).toHaveLength(300); // and it reads back
+  });
+});
+
+describe('isolateMath', () => {
+  const L = '\u2066';
+  const R = '\u2069';
+
+  it('keeps maths left to right inside Arabic text', () => {
+    expect(isolateMath('حل المعادلة 2x + 3 = 11')).toBe(`حل المعادلة ${L}2x + 3 = 11${R}`);
+    expect(isolateMath('نطرح 3 ثم نقسم على 2: x = 4.')).toBe(`نطرح 3 ثم نقسم على 2: ${L}x = 4${R}.`);
+    expect(isolateMath('الجواب (a + b)² = ٤')).toBe(`الجواب ${L}(a + b)² = ٤${R}`);
+  });
+
+  it('leaves single letters, dashes and left-to-right text alone', () => {
+    expect(isolateMath('نريد x وحده - فقط')).toBe('نريد x وحده - فقط');
+    expect(isolateMath('Solve 2x + 3 = 11')).toBe('Solve 2x + 3 = 11');
+    const marked = `حل ${L}2x = 8${R}`;
+    expect(isolateMath(marked)).toBe(marked); // already marked (like the sample): not wrapped twice
+  });
+
+  it('is applied to what an Arabic-speaking teacher types', () => {
+    const lesson = lessonFromTake(
+      { ops: [], audio: new Blob(), duration: 1000, steps: [0], notes: ['x = 4 هو الحل'], questions: [{ t: 500, question: 'كم x إذا 2x = 8؟', choices: ['x = 4', 'x = 6'], answer: 0, hint: '', explain: '' }] },
+      { title: 'حل 2x = 8', subject: 'maths', lang: 'ar' },
+    );
+    const m = lesson.manifest;
+    expect(m.title.ar).toBe(`حل ${L}2x = 8${R}`);
+    expect(m.captions.ar).toEqual([`${L}x = 4${R} هو الحل`]);
+    expect(m.checkpoints[0]!.question.ar).toBe(`كم x إذا ${L}2x = 8${R}؟`);
+    expect(m.checkpoints[0]!.choices[0]!.ar).toBe('x = 4'); // no Arabic letters: shown as typed already
   });
 });
