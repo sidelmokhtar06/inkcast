@@ -64,6 +64,8 @@
   "import.failed": "تعذّرت قراءة الملف.",
   "save.title": "حفظ الدرس",
   "save.name": "عنوان الدرس",
+  "save.suggested": "درس {subject}، {date}",
+  "save.suggestedOther": "درس، {date}",
   "save.subject": "المادة",
   "save.voice": "لغة الصوت",
   "save.save": "احفظ الدرس",

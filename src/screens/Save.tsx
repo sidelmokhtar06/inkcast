@@ -7,12 +7,47 @@ import { saveLesson } from '../store/db';
 
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight';
 const CHIP = `h-11 rounded-full px-4 font-semibold bg-paper aria-pressed:bg-navy aria-pressed:text-paper ${FOCUS}`;
+const LAST = 'inkcast.lastSave';
+
+/** The subject and voice language used last time on this phone, so the teacher rarely changes them. */
+function lastChoice(): { subject: Subject; lang: string } {
+  const fallback = { subject: 'maths' as Subject, lang: currentLang() as string };
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(LAST) ?? 'null');
+    if (typeof raw !== 'object' || raw === null) return fallback;
+    const { subject, lang } = raw as Record<string, unknown>;
+    return {
+      // Checked, not trusted: storage could hold anything.
+      subject: SUBJECTS.includes(subject as Subject) ? (subject as Subject) : fallback.subject,
+      lang: VOICE_LANGS.some((l) => l.code === lang) ? (lang as string) : fallback.lang,
+    };
+  } catch {
+    return fallback; // storage blocked or not JSON
+  }
+}
+
+function rememberChoice(subject: Subject, lang: string): void {
+  try {
+    localStorage.setItem(LAST, JSON.stringify({ subject, lang }));
+  } catch {
+    // not remembered: no harm
+  }
+}
+
+/** "Maths lesson, 16 Dec": good enough to save in one tap, easy to replace. */
+function suggestTitle(subject: Subject): string {
+  const date = new Intl.DateTimeFormat(currentLang(), { day: 'numeric', month: 'short' }).format(new Date());
+  if (subject === 'other') return fill(t('save.suggestedOther'), { date });
+  return fill(t('save.suggested'), { subject: t(`subject.${subject}`), date });
+}
 
 /** After Finish: name the lesson, pick its subject and voice language, and save it on this phone. */
 export function Save(props: { take: Take; onSaved: () => void; onDiscard: () => void }) {
-  const [title, setTitle] = useState('');
-  const [subject, setSubject] = useState<Subject>('maths');
-  const [lang, setLang] = useState<string>(currentLang());
+  const [last] = useState(lastChoice);
+  const [subject, setSubject] = useState<Subject>(last.subject);
+  const [lang, setLang] = useState<string>(last.lang);
+  const [typed, setTyped] = useState<string | null>(null); // null = the teacher hasn't typed a title
+  const title = typed ?? suggestTitle(subject); // the suggestion follows the subject until they type
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -25,6 +60,7 @@ export function Save(props: { take: Take; onSaved: () => void; onDiscard: () => 
     try {
       const lesson = lessonFromTake(props.take, { title: title.trim(), subject, lang });
       await saveLesson(lesson.manifest, await encode(lesson));
+      rememberChoice(subject, lang);
       props.onSaved();
     } catch {
       setFailed(true);
@@ -45,7 +81,8 @@ export function Save(props: { take: Take; onSaved: () => void; onDiscard: () => 
             required
             maxLength={200}
             value={title}
-            onInput={(e) => setTitle(e.currentTarget.value)}
+            onInput={(e) => setTyped(e.currentTarget.value)}
+            onFocus={(e) => typed === null && e.currentTarget.select()} // one keystroke replaces the suggestion
             class={`h-12 rounded-[12px] border-2 border-navy/20 bg-paper px-3 ${FOCUS}`}
           />
         </label>

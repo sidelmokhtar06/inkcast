@@ -64,6 +64,8 @@
   "import.failed": "The file couldn't be read.",
   "save.title": "Save lesson",
   "save.name": "Lesson title",
+  "save.suggested": "{subject} lesson, {date}",
+  "save.suggestedOther": "Lesson, {date}",
   "save.subject": "Subject",
   "save.voice": "Voice language",
   "save.save": "Save lesson",

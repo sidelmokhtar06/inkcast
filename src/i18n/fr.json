@@ -64,6 +64,8 @@
   "import.failed": "Impossible de lire le fichier.",
   "save.title": "Enregistrer la leçon",
   "save.name": "Titre de la leçon",
+  "save.suggested": "Cours de {subject}, {date}",
+  "save.suggestedOther": "Cours, {date}",
   "save.subject": "Matière",
   "save.voice": "Langue de la voix",
   "save.save": "Enregistrer la leçon",
