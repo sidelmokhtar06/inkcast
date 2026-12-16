@@ -6,7 +6,7 @@ strokes and a small voice track, not a video. A 10-minute lesson is about 2 MB i
 
 Built solo for **Ryze Hacks 2026** (Accessible Education track).
 
-**▶ Try it: https://inkcast.sidi-elmokhtar.workers.dev.** Open it once online. After that it works in
+**▶ Try it: https://inkcast.xyz** (backup link: https://inkcast.sidi-elmokhtar.workers.dev). Open it once online. After that it works in
 airplane mode, and Android Chrome can install it like an app. A sample lesson is already inside.
 
 **🎬 Demo video (2:37): https://youtu.be/nI8U9NOIbQY**
@@ -149,6 +149,8 @@ npm run build && npm run preview   # test offline here, not in dev
   Chrome's WebM voice recordings so they can be seeked
 - [vite-plugin-pwa](https://vite-pwa-org.netlify.app): writes the web app manifest and the list of
   files our own service worker keeps for offline use (build time only; none of its code ships)
+- [Cloudflare Workers](https://workers.cloudflare.com): hosts the app's static files
+- [gen.xyz](https://gen.xyz): the inkcast.xyz domain
 - **Sample lesson ("Solving 2x + 3 = 11")**: the voices were generated with
   [ElevenLabs](https://elevenlabs.io) text-to-speech; they are not real teachers. The ink is drawn in
   code by [scripts/make-sample.ts](scripts/make-sample.ts), timed to the voices, and the file is
