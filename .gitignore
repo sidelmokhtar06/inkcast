@@ -4,3 +4,4 @@ dist
 *.local
 .cert
 scripts/sample-voice/
+.wrangler/

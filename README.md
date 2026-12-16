@@ -6,7 +6,7 @@ strokes and a small voice track, not a video. A 10-minute lesson is about 2 MB i
 
 Built solo for **Ryze Hacks 2026** (Accessible Education track).
 
-**▶ Try it: https://inkcast.25008.workers.dev.** Open it once online. After that it works in
+**▶ Try it: https://inkcast.sidi-elmokhtar.workers.dev.** Open it once online. After that it works in
 airplane mode, and Android Chrome can install it like an app. A sample lesson is already inside.
 
 ![Four phone screens: the lesson library, a lesson playing with the ink and its note, a question
@@ -70,7 +70,7 @@ student's phone draws the ink again, in sync with the voice.
   send the recording as a file instead of losing it.
 - **Accessible.** Every control has a name for screen readers, a visible focus ring and a touch
   target of at least 44 px. Meaning is never carried by colour alone.
-- **Small.** The whole app is about 57 KB gzipped.
+- **Small.** The whole app is about 56 KB gzipped.
 
 ## How it works
 
@@ -106,17 +106,10 @@ script.
 | Ink | A busy 10-minute lesson (300 strokes) is about 23 KB zipped |
 | Same lesson as 360p video | About 50 MB for 10 minutes (we compare with ~5 MB/min on purpose: a low quality) |
 | Sample lesson | 53 seconds with 3 voices (English, French, Arabic): 0.55 MB |
-| App shell (JS + CSS + service worker + HTML, gzipped) | About 57 KB |
+| App shell (JS + CSS + service worker + HTML, gzipped) | About 56 KB |
 | App update | Only changed files are downloaded (tested: a new sample = 2 files, not 10) |
 | Offline | Loads with the server shut down, after one visit (tested in headless Chrome) |
 | Playback on a slow phone | CPU slowed 6× in headless Chrome, busy 4-page lesson: 60 fps while ink is written; during long eraser swipes on a full page the slowest frames drop to about 17 fps |
-
-## What was done before the event
-
-Before the hackathon (Dec 8–9) I wrote a product brief and design mockups
-([docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md)). I also built a throwaway prototype in a separate
-folder to try out the browser APIs. **No code from that prototype is in this repository.**
-Every commit here was written during the event (Dec 10–17, 2026).
 
 ## Run it
 
@@ -145,3 +138,7 @@ npm run build && npm run preview   # test offline here, not in dev
 - [ffmpeg](https://ffmpeg.org): turns the sample's voice clips into small Opus tracks (build script only)
 - [ImageMagick](https://imagemagick.org): put the README screenshots together. The screenshots were
   taken from the app itself in headless Chrome at phone size.
+- **Demo video**: narration is an AI voice made with [ElevenLabs](https://elevenlabs.io). The app
+  footage is screen recordings of the live app in headless Chrome at phone size, edited with ffmpeg.
+  Music: "Wallpaper" by Kevin MacLeod ([incompetech.com](https://incompetech.com)), licensed under
+  [Creative Commons: By Attribution 4.0](http://creativecommons.org/licenses/by/4.0/).
