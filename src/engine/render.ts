@@ -2,31 +2,38 @@ import { BOARD_H, BOARD_W, SCALE, type Stroke } from './board';
 
 /** Paper theme ink colours (graphite, red, blue, green). Events store the index only. */
 export const PALETTE = ['#2B2B2B', '#C8423B', '#2F5DA8', '#2E7D5B'] as const;
-/** High contrast: the same 4 inks, darker and stronger on pure white (each ≥ 7:1). */
+/** High contrast on white: the same 4 inks, darker and stronger (each ≥ 7:1 on white). */
 export const CONTRAST_PALETTE = ['#000000', '#A1001F', '#0035B3', '#005C26'] as const;
+/** High contrast on black: the same 4 inks, light and bright (each ≥ 7:1 on black). */
+export const DARK_PALETTE = ['#FFFFFF', '#FF8A80', '#8AB4FF', '#7EE2A0'] as const;
+
+/** paper = the notebook look; contrast = black on white; dark = white on black. */
+export type InkTheme = 'paper' | 'contrast' | 'dark';
+
+const INK_THEMES: Record<InkTheme, { palette: readonly string[]; boost: number; ring: string }> = {
+  paper: { palette: PALETTE, boost: 1, ring: '#1F2A44' },
+  contrast: { palette: CONTRAST_PALETTE, boost: 1.5, ring: '#000000' }, // thicker ink is easier to see
+  dark: { palette: DARK_PALETTE, boost: 1.5, ring: '#FFFFFF' },
+};
 
 // The theme only remaps colours and widths at draw time, so every lesson, old or new, follows it.
-let palette: readonly string[] = PALETTE;
-let widthBoost = 1;
-let ringColor = '#1F2A44';
+let ink = INK_THEMES.paper;
 const renderers = new Set<Renderer>();
 
-/** Switch every board to (or from) high contrast; boards on screen redraw at once. */
-export function setHighContrast(on: boolean): void {
-  palette = on ? CONTRAST_PALETTE : PALETTE;
-  widthBoost = on ? 1.5 : 1; // thicker ink is easier to see
-  ringColor = on ? '#000000' : '#1F2A44';
+/** Switch every board to another look; boards on screen redraw at once. */
+export function setInkTheme(theme: InkTheme): void {
+  ink = INK_THEMES[theme];
   for (const r of renderers) r.requestRedraw();
 }
 
 /** The colour of ink i in the current theme. */
 export function inkColor(i: number): string {
-  return palette[i] ?? palette[0]!;
+  return ink.palette[i] ?? ink.palette[0]!;
 }
 
 // Lines never get thinner than this on screen (CSS px), so writing stays readable on small phones.
 const MIN_CSS_WIDTH = 1.5;
-// The eraser ring is UI, not ink, so it isn't a palette colour: the app's text colour (ringColor).
+// The eraser ring is UI, not ink, so it isn't a palette colour: the app's text colour (ink.ring).
 
 type Ink = Pick<Stroke, 'color' | 'width' | 'points'>;
 type Ring = { x: number; y: number; r: number } | null;
@@ -134,7 +141,7 @@ export class Renderer {
     const { ctx, k } = this;
     ctx.setTransform(k, 0, 0, k, 0, 0);
     ctx.lineWidth = this.minWidth / k;
-    ctx.strokeStyle = ringColor;
+    ctx.strokeStyle = ink.ring;
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.stroke();
@@ -204,7 +211,7 @@ export class Renderer {
   private setPen(color: number, width: number): CanvasRenderingContext2D {
     const { ctx, k } = this;
     ctx.setTransform(k, 0, 0, k, 0, 0); // draw in board units; the transform scales to pixels
-    ctx.lineWidth = Math.max(width * widthBoost, this.minWidth / k);
+    ctx.lineWidth = Math.max(width * ink.boost, this.minWidth / k);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.strokeStyle = ctx.fillStyle = inkColor(color);

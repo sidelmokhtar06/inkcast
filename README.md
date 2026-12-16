@@ -28,8 +28,9 @@ mode, and Android Chrome can install it).
 - The step's note is shown under the board and read by screen readers, for students who can't hear
   the voice or who read the teaching language better than they hear it.
 - While paused, look back at earlier pages.
-- High contrast: a white page, black text and darker, thicker ink. It's one button in the Library
-  and the Player, and it turns on by itself if the phone asks for more contrast.
+- High contrast, black on white or white on black (for students who find a bright page glaring),
+  with stronger, thicker ink. One button in the Library and the Player steps through the looks;
+  it also turns on by itself if the phone asks for more contrast, and follows the phone's dark mode.
 - Everything works offline. Lessons stay on the phone; nothing is uploaded anywhere.
 
 The app is in English, French and Arabic (right-to-left layout; the board and the maths never

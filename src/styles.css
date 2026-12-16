@@ -82,9 +82,9 @@ button {
   border: 3px solid var(--color-paper);
 }
 
-/* High contrast (button in the Library and Player, or the phone's "more contrast" setting):
-   pure white page, black text, ruled lines almost gone so the ink stands out. The margin stays
-   red, the ink colours are swapped in the engine (render.ts), and focus rings get thicker and black. */
+/* High contrast (the look button in the Library and Player, or the phone's "more contrast" setting).
+   Black on white: pure white page, black text, ruled lines almost gone so the ink stands out. The
+   margin stays red, the inks are swapped in the engine (render.ts), and focus rings get thicker. */
 [data-theme="contrast"] {
   --color-paper: #FFFFFF;
   --color-desk: #EDEDED;
@@ -98,4 +98,29 @@ button {
   outline: 3px solid #000000;
   outline-offset: 2px;
   box-shadow: 0 0 0 5px #FFFFFF; /* a white halo keeps the ring visible on black buttons */
+}
+
+/* White on black, for students who find a bright page glaring. The same tokens, flipped: "navy" is
+   the text colour and "paper" the page, so buttons and text follow without changing any component. */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-paper: #000000;
+  --color-desk: #1F1F1F;
+  --color-navy: #FFFFFF;
+  --color-muted: #D9D9D9;
+  --color-rule: #1A1A1A;
+  --color-margin: #B5544D;
+  --color-highlight: #FFD84D;
+  --color-record: #FF5A4F;
+  --color-kraft: #383838;
+  --color-wrong: #FF8A80;
+}
+[data-theme="dark"] :focus-visible {
+  outline: 3px solid #FFFFFF;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px #000000;
+}
+/* Yellow buttons (play, record) keep black text: white on yellow would be unreadable. */
+[data-theme="dark"] .bg-highlight {
+  color: #000000;
 }

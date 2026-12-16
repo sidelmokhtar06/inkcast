@@ -9,7 +9,7 @@ import { Save } from './screens/Save';
 import { Studio } from './screens/Studio';
 import { Welcome } from './screens/Welcome';
 import { currentLang, subscribeLang } from './i18n';
-import { highContrast, subscribeTheme } from './ui/theme';
+import { currentTheme, subscribeTheme } from './ui/theme';
 import { getLesson, saveLesson } from './store/db';
 import { takeShared } from './store/shared';
 
@@ -33,7 +33,7 @@ function seenWelcome(): boolean {
 // First launch opens on the Welcome page; after that, straight to the Library.
 export function App() {
   useSyncExternalStore(subscribeLang, currentLang); // re-render every screen when the language changes
-  useSyncExternalStore(subscribeTheme, highContrast); // and when high contrast turns on or off
+  useSyncExternalStore(subscribeTheme, currentTheme); // and when the look changes
   const [screen, setScreen] = useState<Screen>(() => ({ name: seenWelcome() ? 'library' : 'welcome' }));
   const toLibrary = () => setScreen({ name: 'library' });
   const leaveWelcome = (next: Screen) => {

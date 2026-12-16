@@ -1,23 +1,30 @@
 import { t } from '../i18n';
-import { highContrast, setContrast } from './theme';
+import { THEMES, currentTheme, setTheme, type Theme } from './theme';
 
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight';
+const NAMES = { paper: 'theme.paper', contrast: 'theme.contrast', dark: 'theme.dark' } as const;
 
-/** A half-filled circle (the usual contrast symbol) plus aria-pressed, so the state isn't colour alone. */
+/** One button that steps through paper → black on white → white on black. Its icon is a small page
+ *  in the current look with an "A" on it, and its label names the look, so it's never colour alone. */
 export function ContrastToggle() {
-  const on = highContrast();
+  const now = currentTheme();
+  const next: Theme = THEMES[(THEMES.indexOf(now) + 1) % THEMES.length]!;
+  const name = `${t('theme.label')}: ${t(NAMES[now])}`;
+  // Fixed colours on purpose: the icon shows the look itself, whatever the theme tokens are.
+  const [page, ink] = now === 'dark' ? ['#000000', '#FFFFFF'] : now === 'contrast' ? ['#FFFFFF', '#000000'] : ['#FBF7EC', '#1F2A44'];
   return (
     <button
       type="button"
-      aria-label={t('theme.contrast')}
-      title={t('theme.contrast')}
-      aria-pressed={on}
-      onClick={() => setContrast(!on)}
-      class={`grid size-11 shrink-0 place-items-center rounded-full bg-kraft aria-pressed:bg-navy aria-pressed:text-paper ${FOCUS}`}
+      aria-label={name}
+      title={name}
+      onClick={() => setTheme(next)}
+      class={`grid size-11 shrink-0 place-items-center rounded-full bg-kraft ${FOCUS}`}
     >
-      <svg viewBox="0 0 24 24" class="size-6" aria-hidden="true">
-        <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2" />
-        <path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" />
+      <svg viewBox="0 0 24 24" class="size-7" aria-hidden="true">
+        <rect x="3" y="3" width="18" height="18" rx="4" fill={page} stroke={ink} stroke-width={now === 'paper' ? 1.5 : 2.5} />
+        <text x="12" y="17" text-anchor="middle" font-size="13" font-weight="700" fill={ink} font-family="system-ui, sans-serif">
+          A
+        </text>
       </svg>
     </button>
   );

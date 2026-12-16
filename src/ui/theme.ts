@@ -1,45 +1,55 @@
-import { setHighContrast } from '../engine/render';
+import { setInkTheme, type InkTheme } from '../engine/render';
 
-// High contrast: on if the user turned it on; else on if the phone asks for more contrast.
+// The look: paper (default), high contrast black on white, or high contrast white on black.
+export type Theme = InkTheme;
+export const THEMES: Theme[] = ['paper', 'contrast', 'dark'];
+
 const STORE_KEY = 'inkcast.contrast';
 const listeners = new Set<() => void>();
-let on = false;
+let now: Theme = 'paper';
 
-export function highContrast(): boolean {
-  return on;
+export function currentTheme(): Theme {
+  return now;
 }
 
-/** For useSyncExternalStore(subscribeTheme, highContrast). */
+/** For useSyncExternalStore(subscribeTheme, currentTheme). */
 export function subscribeTheme(fn: () => void): () => void {
   listeners.add(fn);
   return () => listeners.delete(fn);
 }
 
-/** Call once before the first render, so the page never flashes the paper theme. */
-export function initTheme(): void {
-  const saved = read();
-  // matchMedia is feature-detected: older browsers just start in the paper theme.
-  const phone = typeof matchMedia === 'function' && matchMedia('(prefers-contrast: more)').matches;
-  apply(saved === null ? phone : saved === '1');
+/** The user's choice wins. Else, if the phone asks for more contrast, follow its dark mode setting. */
+export function chooseTheme(saved: string | null, moreContrast: boolean, darkMode: boolean): Theme {
+  if (THEMES.includes(saved as Theme)) return saved as Theme;
+  if (saved === '1') return 'contrast'; // stored by the first version (on/off only)
+  if (saved === '0') return 'paper';
+  return moreContrast ? (darkMode ? 'dark' : 'contrast') : 'paper';
 }
 
-/** The user pressed the contrast button: switch, remember it, and re-render whatever listens. */
-export function setContrast(next: boolean): void {
+/** Call once before the first render, so the page never flashes the wrong look. */
+export function initTheme(): void {
+  // matchMedia is feature-detected: older browsers just start on paper.
+  const ask = (q: string) => typeof matchMedia === 'function' && matchMedia(q).matches;
+  apply(chooseTheme(read(), ask('(prefers-contrast: more)'), ask('(prefers-color-scheme: dark)')));
+}
+
+/** The user picked a look: switch, remember it, and re-render whatever listens. */
+export function setTheme(next: Theme): void {
   apply(next);
   try {
-    localStorage.setItem(STORE_KEY, next ? '1' : '0');
+    localStorage.setItem(STORE_KEY, next);
   } catch {
     // Storage blocked: the choice just won't survive a reload.
   }
   for (const fn of listeners) fn();
 }
 
-function apply(next: boolean): void {
-  on = next;
-  // CSS swaps the colour tokens on <html data-theme="contrast">; the engine swaps the inks.
-  if (next) document.documentElement.dataset.theme = 'contrast';
-  else delete document.documentElement.dataset.theme;
-  setHighContrast(next);
+function apply(next: Theme): void {
+  now = next;
+  // CSS swaps the colour tokens on <html data-theme="…">; the engine swaps the inks.
+  if (next === 'paper') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = next;
+  setInkTheme(next);
 }
 
 function read(): string | null {
