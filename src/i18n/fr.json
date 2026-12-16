@@ -91,5 +91,6 @@
   "library.openFailed": "Impossible d’ouvrir cette leçon. Le fichier est peut-être abîmé.",
   "mic.lostTitle": "Enregistrement arrêté",
   "mic.lost": "Une autre application a pris le micro. Tout ce que vous avez enregistré est gardé.",
-  "mic.lostSave": "Garder ce que j’ai"
+  "mic.lostSave": "Garder ce que j’ai",
+  "library.install": "Installer l’app (marche hors ligne)"
 }

@@ -30,3 +30,5 @@ npm run build && npm run preview
 - [idb](https://github.com/jakearchibald/idb): stores lessons on the phone (IndexedDB)
 - [fix-webm-duration](https://github.com/yusitnikov/fix-webm-duration): adds the missing duration to
   Chrome's WebM voice recordings so they can be seeked
+- [vite-plugin-pwa](https://vite-pwa-org.netlify.app): writes the web app manifest and the list of
+  files our own service worker keeps for offline use (build time only; none of its code ships)

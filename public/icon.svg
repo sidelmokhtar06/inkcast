@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#1F2A44"/>
+  <!-- A 4:5 notebook page inside the maskable safe zone (centre 80%) -->
+  <rect x="156" y="131" width="200" height="250" rx="16" fill="#FBF7EC"/>
+  <rect x="180" y="131" width="5" height="250" fill="#E8A39B"/>
+  <path d="M205 300 C 225 230, 250 210, 262 250 S 300 290, 325 200" fill="none" stroke="#1F2A44" stroke-width="14" stroke-linecap="round"/>
+  <circle cx="325" cy="200" r="13" fill="#F2C94C"/>
+</svg>

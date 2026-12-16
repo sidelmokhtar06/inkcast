@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { useSyncExternalStore } from 'preact/compat';
 import { formatTime } from '../engine/clock';
 import { DecodeError, decode, type DecodeErrorCode } from '../engine/format/decode';
 import { VOICE_LANGS, fill, pick, t } from '../i18n';
@@ -6,6 +7,7 @@ import { deleteLesson, listLessons, restoreLesson, saveLesson, type StoredLesson
 import { Icon } from '../ui/Icon';
 import { LangSwitch } from '../ui/LangSwitch';
 import { shareLesson } from '../ui/share';
+import { canInstall, install, subscribeInstall } from '../ui/install';
 
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight';
 
@@ -23,6 +25,7 @@ export function Library(props: { onRecord: () => void; onOpen: (id: string) => P
   const [message, setMessage] = useState('');
   const [deleted, setDeleted] = useState<StoredLesson | null>(null); // the last one deleted, for Undo
   const fileRef = useRef<HTMLInputElement>(null);
+  const installable = useSyncExternalStore(subscribeInstall, canInstall);
 
   const refresh = () => listLessons().then(setItems);
   useEffect(() => void refresh(), []);
@@ -109,6 +112,19 @@ export function Library(props: { onRecord: () => void; onOpen: (id: string) => P
           }}
         />
       </div>
+
+      {installable && (
+        <button
+          type="button"
+          onClick={() => void install()}
+          class={`mt-3 flex h-11 items-center gap-2 rounded-full px-3 font-semibold ${FOCUS}`}
+        >
+          <Icon class="size-5">
+            <path d="M12 4v11 M7 10l5 5 5-5 M5 20h14" />
+          </Icon>
+          {t('library.install')}
+        </button>
+      )}
 
       <div class="mt-4 flex min-h-11 flex-wrap items-center gap-3">
         <p role="status" class="font-semibold">

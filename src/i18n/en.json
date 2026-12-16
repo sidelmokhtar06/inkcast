@@ -91,5 +91,6 @@
   "library.openFailed": "This lesson can’t be opened. The file may be damaged.",
   "mic.lostTitle": "Recording stopped",
   "mic.lost": "Another app took the microphone. Everything you recorded is kept.",
-  "mic.lostSave": "Save what I have"
+  "mic.lostSave": "Save what I have",
+  "library.install": "Install app (works offline)"
 }
