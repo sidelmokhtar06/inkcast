@@ -1,0 +1,364 @@
+import type { ComponentChildren } from 'preact';
+import { useEffect, useMemo, useRef, useState } from 'preact/compat';
+import { formatTime } from '../engine/clock';
+import type { Lesson } from '../engine/format/types';
+import { Playback } from '../engine/playback';
+import { cleanSteps, stepAt, stepRange } from '../engine/steps';
+import { fill, pick, t } from '../i18n';
+import { BackButton } from '../ui/BackButton';
+import { BoardFrame } from '../ui/BoardFrame';
+import { Icon } from '../ui/Icon';
+import { Timeline, paintTimeline } from '../ui/Timeline';
+
+const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight';
+const SPEEDS = [0.75, 1, 1.25];
+
+/**
+ * Watches a lesson. Step mode (on by default) stops the voice at the end of each step, so a
+ * student can copy the board or think before going on.
+ */
+export function Player(props: { lesson: Lesson; onBack: () => void }) {
+  const { manifest, ops } = props.lesson;
+  const track = manifest.tracks[0]!; // decode() guarantees at least one track, with its audio
+  const duration = manifest.duration;
+  const steps = useMemo(() => cleanSteps(manifest.steps, duration), [props.lesson]);
+  const url = useMemo(() => URL.createObjectURL(props.lesson.audio[track.file]!), [props.lesson]);
+
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const rangeRef = useRef<HTMLInputElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const timeRef = useRef<HTMLSpanElement>(null);
+  const playbackRef = useRef<Playback | null>(null);
+  const stopAt = useRef<number | null>(null); // where step mode will stop the voice next
+
+  // Coarse state only; the ink and the timeline fill are drawn straight from the frame loop.
+  const [playing, setPlaying] = useState(false);
+  const [step, setStep] = useState(0);
+  const [done, setDone] = useState<number | null>(null); // the step that just ended in step mode
+  const [stepMode, setStepMode] = useState(true);
+  const [speed, setSpeed] = useState(1);
+  const [teacherPage, setTeacherPage] = useState(0);
+  const [pageCount, setPageCount] = useState(1);
+  const [looking, setLooking] = useState<number | null>(null);
+  const stepModeRef = useRef(stepMode);
+  stepModeRef.current = stepMode;
+
+  useEffect(() => () => URL.revokeObjectURL(url), [url]);
+
+  useEffect(() => {
+    const audio = audioRef.current!;
+    const playback = new Playback(ops, canvasRef.current!);
+    playbackRef.current = playback;
+    const ro = new ResizeObserver(() => playback.resize());
+    ro.observe(canvasRef.current!);
+
+    // The audio element is the clock: the ink, timeline and step all follow its currentTime.
+    // (The track's timeMap is the identity until a second voice exists.)
+    const sync = (ms: number) => {
+      playback.render(ms);
+      rangeRef.current!.value = String(Math.round(ms));
+      paintTimeline(barRef.current!, steps, duration, ms);
+      const text = formatTime(ms);
+      if (timeRef.current!.textContent !== text) {
+        timeRef.current!.textContent = text;
+        rangeRef.current!.setAttribute('aria-valuetext', `${text} / ${formatTime(duration)}`);
+      }
+      // Same value = no re-render, so calling these every frame is cheap.
+      setStep(stepAt(steps, ms));
+      setTeacherPage(playback.page());
+      setPageCount(playback.pageCount());
+      setLooking(playback.lookingAt());
+    };
+    const draw = () => sync(audio.currentTime * 1000);
+
+    let raf = 0;
+    const frame = () => {
+      let ms = audio.currentTime * 1000;
+      const end = stopAt.current;
+      if (end !== null && ms >= end) {
+        // End of a step: stop exactly on the boundary (the frame may have run a few ms past it).
+        stopAt.current = null;
+        audio.pause();
+        audio.currentTime = end / 1000;
+        ms = end;
+        setDone(stepAt(steps, end - 1));
+      }
+      sync(ms);
+      raf = audio.paused ? 0 : requestAnimationFrame(frame);
+    };
+    const onPlay = () => {
+      setPlaying(true);
+      setDone(null);
+      armStop();
+      if (!raf) raf = requestAnimationFrame(frame);
+    };
+    const onPause = () => {
+      setPlaying(false);
+      draw(); // the exact stop position
+    };
+    const onSeeked = () => {
+      if (!audio.paused) armStop();
+      draw();
+    };
+    audio.addEventListener('play', onPlay);
+    audio.addEventListener('pause', onPause);
+    audio.addEventListener('seeked', onSeeked);
+    draw();
+
+    return () => {
+      cancelAnimationFrame(raf);
+      audio.removeEventListener('play', onPlay);
+      audio.removeEventListener('pause', onPause);
+      audio.removeEventListener('seeked', onSeeked);
+      ro.disconnect();
+      playback.destroy();
+    };
+  }, [props.lesson]);
+
+  useEffect(() => {
+    const audio = audioRef.current!;
+    audio.playbackRate = speed; // browsers keep the voice's pitch (preservesPitch) by default
+    audio.defaultPlaybackRate = speed;
+  }, [speed]);
+
+  /** In step mode, stop at the end of the step now playing (never after the last step). */
+  function armStop() {
+    const audio = audioRef.current!;
+    const i = stepAt(steps, audio.currentTime * 1000);
+    stopAt.current = stepModeRef.current && i < steps.length - 1 ? stepRange(steps, i, duration)[1] : null;
+  }
+
+  function play() {
+    playbackRef.current?.look(null); // pressing play always follows the teacher again
+    void audioRef.current!.play();
+  }
+
+  function toggle() {
+    if (audioRef.current!.paused) play();
+    else audioRef.current!.pause();
+  }
+
+  function seek(ms: number) {
+    setDone(null);
+    playbackRef.current?.look(null);
+    audioRef.current!.currentTime = ms / 1000;
+    playbackRef.current?.render(ms); // show the ink at once, before the audio catches up
+  }
+
+  function hearAgain(i: number) {
+    seek(stepRange(steps, i, duration)[0]);
+    play();
+  }
+
+  /** Back to the start of this step; if it only just started (< 2 s), to the step before. */
+  function prevStep() {
+    const ms = audioRef.current!.currentTime * 1000;
+    const i = stepAt(steps, ms);
+    seek(i > 0 && ms - steps[i]! < 2000 ? steps[i - 1]! : steps[i]!);
+  }
+
+  function nextStep() {
+    const i = stepAt(steps, audioRef.current!.currentTime * 1000);
+    if (i < steps.length - 1) seek(steps[i + 1]!);
+  }
+
+  function toggleStepMode() {
+    stepModeRef.current = !stepMode;
+    setStepMode(!stepMode);
+    if (!audioRef.current!.paused) armStop();
+  }
+
+  function lookAt(n: number) {
+    const audio = audioRef.current!;
+    if (!audio.paused) audio.pause();
+    const p = playbackRef.current!;
+    p.look(n);
+    setLooking(p.lookingAt());
+  }
+
+  const shownPage = looking ?? teacherPage;
+  const stepped = steps.length > 1;
+  // Shown from the start in any lesson with pages, so the board doesn't shrink when page 2 appears.
+  const hasPages = useMemo(() => ops.some((op) => op.kind === 'page'), [props.lesson]);
+
+  return (
+    <main class="flex h-dvh flex-col bg-desk">
+      <header class="flex min-h-14 items-center gap-2 px-4 pt-[env(safe-area-inset-top)]">
+        <BackButton onClick={props.onBack} />
+        <h1 class="min-w-0 flex-1 truncate font-semibold">{pick(manifest.title)}</h1>
+        <button
+          type="button"
+          aria-label={`${t('player.speed')}: ${speed}×`}
+          title={t('player.speed')}
+          onClick={() => setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]!)}
+          class={`h-11 min-w-14 rounded-full bg-kraft px-3 font-semibold tabular-nums ${FOCUS}`}
+        >
+          <span dir="ltr">{speed}×</span>
+        </button>
+      </header>
+
+      <BoardFrame canvasRef={canvasRef} label={t('studio.board')} />
+      <audio ref={audioRef} src={url} preload="auto" />
+
+      {/* Pages run left to right like the board. While paused, a student can look back at any page. */}
+      {hasPages && (
+        <nav
+          aria-label={t('studio.pages')}
+          dir="ltr"
+          class="flex flex-wrap items-center justify-center gap-1 px-4 pt-1"
+        >
+          <PageArrow label={t('studio.prevPage')} disabled={shownPage === 0} onClick={() => lookAt(shownPage - 1)}>
+            <path d="M15 5l-7 7 7 7" />
+          </PageArrow>
+          <span aria-live="polite" class="min-w-24 text-center font-semibold tabular-nums">
+            {fill(t('studio.page'), {
+              n: String(shownPage + 1),
+              m: String(pageCount),
+            })}
+          </span>
+          <PageArrow
+            label={t('studio.nextPage')}
+            disabled={shownPage >= pageCount - 1}
+            onClick={() => lookAt(shownPage + 1)}
+          >
+            <path d="M9 5l7 7-7 7" />
+          </PageArrow>
+          {looking !== null && (
+            <button
+              type="button"
+              onClick={() => lookAt(teacherPage)}
+              class={`ms-2 h-11 rounded-full bg-kraft px-4 font-semibold ${FOCUS}`}
+            >
+              {t('player.backToLesson')}
+            </button>
+          )}
+        </nav>
+      )}
+
+      <div class="flex flex-col items-center gap-2 p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+        {/* The card takes the place of the controls at the same height, so the board never jumps. */}
+        {done !== null ? (
+          <section
+            aria-live="polite"
+            class="flex min-h-[132px] w-full max-w-2xl flex-col justify-between rounded-[18px] bg-paper p-4"
+          >
+            <p class="font-semibold">
+              {fill(t('player.stepDone'), {
+                n: String(done + 1),
+                m: String(steps.length),
+              })}
+            </p>
+            <div class="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => hearAgain(done)}
+                class={`flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-kraft px-4 font-semibold ${FOCUS}`}
+              >
+                <Icon class="size-5">
+                  <path d="M4 12a8 8 0 108-8H8 M8 1L5 4l3 3" />
+                </Icon>
+                {t('player.hearAgain')}
+              </button>
+              <button
+                type="button"
+                autoFocus
+                onClick={play}
+                class={`flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-navy px-4 font-semibold text-paper ${FOCUS}`}
+              >
+                {t('player.nextStep')}
+                <Icon class="size-5 rtl:-scale-x-100">
+                  <path d="M9 5l7 7-7 7" />
+                </Icon>
+              </button>
+            </div>
+          </section>
+        ) : (
+          <>
+            {/* The transport runs left to right in every language, like the board. */}
+            <div
+              dir="ltr"
+              class="flex w-full max-w-2xl items-center gap-3 rounded-[28px] bg-navy p-1.5 pe-4 text-paper"
+            >
+              <button
+                type="button"
+                aria-label={playing ? t('replay.pause') : t('replay.play')}
+                onClick={toggle}
+                class={`grid size-[68px] shrink-0 place-items-center rounded-full bg-highlight text-navy ${FOCUS}`}
+              >
+                <Icon class="size-7" filled>
+                  {playing ? <path d="M8 5h2v14H8z M14 5h2v14h-2z" /> : <path d="M8 5l11 7-11 7z" />}
+                </Icon>
+              </button>
+              <Timeline
+                steps={steps}
+                duration={duration}
+                label={t('replay.position')}
+                rangeRef={rangeRef}
+                barRef={barRef}
+                onSeek={seek}
+              />
+              <span ref={timeRef} class="w-10 shrink-0 text-end font-semibold tabular-nums">
+                0:00
+              </span>
+            </div>
+
+            {stepped && (
+              <div class="flex w-full max-w-2xl flex-wrap items-center justify-between gap-2 px-2">
+                {/* Step jumps run left to right like the timeline; big targets instead of a thin bar. */}
+                <div dir="ltr" class="flex items-center gap-1">
+                  <PageArrow label={t('player.prevStep')} disabled={false} onClick={prevStep}>
+                    <path d="M6 5v14 M18 5l-8 7 8 7" />
+                  </PageArrow>
+                  <span class="min-w-24 text-center font-semibold tabular-nums">
+                    {fill(t('player.step'), {
+                      n: String(step + 1),
+                      m: String(steps.length),
+                    })}
+                  </span>
+                  <PageArrow label={t('player.nextStep')} disabled={step >= steps.length - 1} onClick={nextStep}>
+                    <path d="M18 5v14 M6 5l8 7-8 7" />
+                  </PageArrow>
+                </div>
+                {/* A switch with a tick shape when on, not just a colour change. */}
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={stepMode}
+                  onClick={toggleStepMode}
+                  class={`flex h-11 items-center gap-2 rounded-full px-3 ${FOCUS}`}
+                >
+                  <span
+                    class={`grid size-6 place-items-center rounded-md border-2 border-navy ${stepMode ? 'bg-navy text-paper' : ''}`}
+                  >
+                    {stepMode && (
+                      <Icon class="size-4">
+                        <path d="M5 12l5 5 9-10" />
+                      </Icon>
+                    )}
+                  </span>
+                  {t('player.stepMode')}
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </main>
+  );
+}
+
+function PageArrow(props: { label: string; disabled: boolean; onClick: () => void; children: ComponentChildren }) {
+  return (
+    <button
+      type="button"
+      aria-label={props.label}
+      title={props.label}
+      disabled={props.disabled}
+      onClick={props.onClick}
+      class={`grid size-11 place-items-center rounded-full text-navy disabled:opacity-40 ${FOCUS}`}
+    >
+      <Icon class="size-6">{props.children}</Icon>
+    </button>
+  );
+}

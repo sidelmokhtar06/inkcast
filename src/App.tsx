@@ -4,7 +4,7 @@ import { decode } from './engine/format/decode';
 import type { Lesson } from './engine/format/types';
 import type { Take } from './engine/recorder';
 import { Library } from './screens/Library';
-import { Replay } from './screens/Replay';
+import { Player } from './screens/Player';
 import { Save } from './screens/Save';
 import { Studio } from './screens/Studio';
 import { Welcome } from './screens/Welcome';
@@ -67,6 +67,6 @@ export function App() {
     case 'save':
       return <Save take={screen.take} onSaved={toLibrary} onDiscard={toLibrary} />;
     case 'play':
-      return <Replay lesson={screen.lesson} onBack={toLibrary} />;
+      return <Player lesson={screen.lesson} onBack={toLibrary} />;
   }
 }

@@ -125,4 +125,31 @@ describe('Playback, frame by frame', () => {
     expect([...drawn.values()]).toEqual([4, 3]);
     spy.mockRestore();
   });
+
+  it('lets the student look at an earlier page, then follows the teacher again', async () => {
+    const { Playback } = await import('./playback');
+    const { Renderer } = await import('./render');
+    let shown: readonly { color: number }[] = [];
+    const spy = vi.spyOn(Renderer.prototype, 'drawAll').mockImplementation(function (this: unknown) {
+      shown = (this as unknown as { getStrokes: () => { color: number }[] }).getStrokes();
+    });
+    const draw = vi.spyOn(Renderer.prototype, 'drawRange').mockImplementation(() => {});
+    const ops: TimedOp[] = [
+      { t: 0, kind: 'stroke', color: 1, width: 8, points: [0, 0, 10, 0], times: [0, 20] },
+      { t: 100, kind: 'page', n: 1 },
+      { t: 200, kind: 'stroke', color: 2, width: 8, points: [0, 50, 40, 50], times: [200, 230] },
+    ];
+    const p = new Playback(ops, canvas);
+    p.render(300);
+    expect([p.page(), p.pageCount()]).toEqual([1, 2]);
+    p.look(0);
+    expect(p.lookingAt()).toBe(0);
+    expect(shown.map((s) => s.color)).toEqual([1]); // page 1's ink
+    p.look(null);
+    expect(shown.map((s) => s.color)).toEqual([2]); // back on the teacher's page
+    p.look(1); // looking at the teacher's own page is just following
+    expect(p.lookingAt()).toBeNull();
+    spy.mockRestore();
+    draw.mockRestore();
+  });
 });

@@ -47,6 +47,7 @@ export class Playback {
   private t = 0;
   private shown: Stroke[] = []; // what a full redraw draws
   private live: { op: TimedOp; drawn: number } | null = null; // stroke being written, drawn bit by bit
+  private looking: number | null = null; // a page the student chose to look at, instead of the teacher's
 
   constructor(
     private ops: TimedOp[],
@@ -58,6 +59,23 @@ export class Playback {
   resize(): void {
     this.renderer.resize();
     this.drawFull(this.t);
+  }
+
+  /** The teacher's page at the last rendered time, and how many pages exist by then. */
+  page(): number {
+    return this.base.page();
+  }
+  pageCount(): number {
+    return this.base.pageCount();
+  }
+
+  /** Show another page as it is at the current time (null = follow the teacher again). */
+  look(page: number | null): void {
+    this.looking = page === null || page === this.base.page() ? null : page;
+    this.drawFull(this.t);
+  }
+  lookingAt(): number | null {
+    return this.looking;
   }
 
   render(t: number): void {
@@ -78,7 +96,7 @@ export class Playback {
       else full = true; // an erase, undo or page flip changes what's already drawn
     }
     const cur = this.current();
-    if (full || cur?.kind === 'erase') return this.drawFull(t);
+    if (full || cur?.kind === 'erase' || this.looking !== null) return this.drawFull(t);
 
     // Only new ink: finish strokes that completed, then extend the one being written.
     for (const { op, stroke } of finished) {
@@ -119,9 +137,16 @@ export class Playback {
         view.apply(opUntil(cur, t));
       }
     }
-    this.shown = view.strokes;
-    this.renderer.setRing(view.eraserAt());
-    this.live = cur?.kind === 'stroke' ? { op: cur, drawn: pointsAt(cur.times, t) } : null;
+    if (this.looking !== null && this.looking < view.pageCount()) {
+      // Another page: no ink in progress there, so nothing is drawn bit by bit.
+      this.shown = view.strokesOn(this.looking);
+      this.renderer.setRing(null);
+      this.live = null;
+    } else {
+      this.shown = view.strokes;
+      this.renderer.setRing(view.eraserAt());
+      this.live = cur?.kind === 'stroke' ? { op: cur, drawn: pointsAt(cur.times, t) } : null;
+    }
     this.renderer.drawAll();
   }
 }
