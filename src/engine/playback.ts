@@ -162,3 +162,23 @@ export class Playback {
     this.renderer.drawAll();
   }
 }
+
+/** A stroke as a cover needs it: no ids, no times (smaller to keep). */
+export type CoverStroke = { color: number; width: number; points: number[] };
+
+/**
+ * The lesson's cover for the Library: the page with the most ink at the end of the lesson
+ * (counted in points), as it looked when the teacher finished. Ties go to the earlier page.
+ */
+export function coverOf(ops: readonly TimedOp[]): CoverStroke[] {
+  const b = new Board();
+  for (const op of ops) b.apply(op);
+  let best: CoverStroke[] = [];
+  let most = 0;
+  for (let p = 0; p < b.pageCount(); p++) {
+    const strokes = b.strokesOn(p);
+    const ink = strokes.reduce((sum, s) => sum + s.points.length, 0);
+    if (ink > most) [best, most] = [strokes, ink];
+  }
+  return best.map(({ color, width, points }) => ({ color, width, points }));
+}

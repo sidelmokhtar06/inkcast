@@ -57,7 +57,7 @@ export class Renderer {
 
   constructor(
     private canvas: HTMLCanvasElement,
-    private getStrokes: () => readonly Stroke[],
+    private getStrokes: () => readonly Ink[], // only colour, width and points are drawn
   ) {
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas 2D is not available');

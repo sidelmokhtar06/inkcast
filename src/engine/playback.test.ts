@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Board } from './board';
 import type { TimedOp } from './format/types';
-import { boardAt, opEnd, pointsAt } from './playback';
+import { boardAt, coverOf, opEnd, pointsAt } from './playback';
 import { Recorder } from './recorder';
 
 describe('pointsAt', () => {
@@ -190,5 +190,33 @@ describe('Playback, frame by frame', () => {
     expect(p.lookingAt()).toBeNull();
     spy.mockRestore();
     draw.mockRestore();
+  });
+});
+
+describe('coverOf', () => {
+  // A stroke of n points starting at time t (only the number of points matters here).
+  const stroke = (t: number, n: number, color = 0): TimedOp => ({
+    kind: 'stroke',
+    color,
+    width: 6,
+    t,
+    points: Array.from({ length: 2 * n }, (_, i) => i * 10),
+    times: Array.from({ length: n }, (_, i) => t + i),
+  });
+
+  it('is the page with the most ink at the end, without times', () => {
+    const ops: TimedOp[] = [stroke(0, 3), { kind: 'page', n: 1, t: 10 }, stroke(20, 5, 2), stroke(30, 2), { kind: 'page', n: 0, t: 40 }];
+    const cover = coverOf(ops);
+    expect(cover.map((s) => s.color)).toEqual([2, 0]);
+    expect(cover[0]).toEqual({ color: 2, width: 6, points: [0, 10, 20, 30, 40, 50, 60, 70, 80, 90] });
+  });
+
+  it('counts ink after undo, and keeps the first page on a tie', () => {
+    const ops: TimedOp[] = [stroke(0, 4, 1), { kind: 'page', n: 1, t: 10 }, stroke(20, 4, 3), stroke(30, 9), { kind: 'undo', t: 40 }];
+    expect(coverOf(ops).map((s) => s.color)).toEqual([1]);
+  });
+
+  it('is empty for a lesson with no ink', () => {
+    expect(coverOf([])).toEqual([]);
   });
 });

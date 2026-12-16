@@ -1,5 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { Manifest } from '../engine/format/types';
+import type { CoverStroke } from '../engine/playback';
 
 /** A lesson on this phone. We keep the .inkcast file itself: Share sends it, Open decodes it. */
 export interface StoredLesson {
@@ -7,6 +8,9 @@ export interface StoredLesson {
   manifest: Manifest; // already validated, kept beside the file so the list loads fast
   file: Blob;
   addedAt: number;
+  // The page shown on the Library card. Made the first time the Library sees the lesson, so
+  // lessons saved before covers existed get one too (no database upgrade needed).
+  cover?: CoverStroke[];
 }
 
 /** Where a student is in a lesson, so they can continue after closing the app. */
@@ -50,6 +54,14 @@ export async function saveLesson(manifest: Manifest, bytes: Uint8Array, addedAt 
 /** Newest first. Blobs are only handles here; their bytes load when a lesson is opened. */
 export async function listLessons(): Promise<StoredLesson[]> {
   return (await (await db()).getAllFromIndex('lessons', 'addedAt')).reverse();
+}
+
+/** Keeps a lesson's cover. Skipped if the lesson was deleted meanwhile. */
+export async function saveCover(id: string, cover: CoverStroke[]): Promise<void> {
+  const tx = (await db()).transaction('lessons', 'readwrite');
+  const lesson = await tx.store.get(id);
+  if (lesson) await tx.store.put({ ...lesson, cover });
+  await tx.done;
 }
 
 export async function getLesson(id: string): Promise<StoredLesson | undefined> {

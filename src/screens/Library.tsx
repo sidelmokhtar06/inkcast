@@ -4,12 +4,15 @@ import { formatTime } from '../engine/clock';
 import { DecodeError, decode, type DecodeErrorCode } from '../engine/format/decode';
 import { VOICE_LANGS, fill, pick, pickLang, t } from '../i18n';
 import { cleanSteps, stepAt } from '../engine/steps';
+import { coverOf, type CoverStroke } from '../engine/playback';
+import { Renderer } from '../engine/render';
 import {
   deleteLesson,
   isStorageFull,
   listLessons,
   listProgress,
   restoreLesson,
+  saveCover,
   saveLesson,
   type Progress,
   type StoredLesson,
@@ -60,9 +63,27 @@ export function Library(props: {
     setProgress(places);
     setItems(lessons);
   };
+  // Lessons without a cover yet (new, or saved before covers existed) get one, then the list redraws.
+  const makeCovers = async () => {
+    let made = false;
+    for (const item of await listLessons()) {
+      if (item.cover) continue;
+      let cover: CoverStroke[] = []; // a file that can't be read gets a blank cover, not a retry each time
+      try {
+        cover = coverOf(decode(new Uint8Array(await item.file.arrayBuffer())).ops);
+      } catch {}
+      await saveCover(item.id, cover);
+      made = true;
+    }
+    if (made) await refresh();
+  };
   useEffect(() => {
     void refresh();
-    void syncSample().then((changed) => (changed ? refresh() : undefined)); // first run, or a newer sample
+    // First run, or a newer sample. Covers wait for it, so a replaced sample never gets the old one's.
+    void syncSample().then(async (changed) => {
+      if (changed) await refresh();
+      await makeCovers();
+    });
   }, []);
 
   async function onImport(file: File) {
@@ -72,6 +93,7 @@ export function Library(props: {
       await saveLesson(lesson.manifest, bytes);
       say(t('library.imported'));
       await refresh();
+      await makeCovers();
     } catch (e) {
       say(importError(e));
     }
@@ -221,24 +243,27 @@ export function Library(props: {
               <button
                 type="button"
                 onClick={() => void onOpen(item)}
-                class={`min-h-11 flex-1 rounded-[10px] py-2 text-start ${FOCUS}`}
+                class={`flex min-h-11 flex-1 items-center gap-3 rounded-[10px] py-2 text-start ${FOCUS}`}
               >
-                <span lang={pickLang(m.title)} dir="auto" class="block font-semibold">
-                  {pick(m.title)}
-                </span>
-                <span class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
-                  <span>{t(`subject.${m.subject}` as const)}</span>
-                  <span aria-hidden="true">·</span>
-                  <span dir="ltr">{formatTime(m.duration)}</span>
-                  <span aria-hidden="true">·</span>
-                  {/* Size is shown everywhere: it's the pitch. */}
-                  <span>{fill(t('size.mb'), { size: (item.file.size / 1_000_000).toFixed(1) })}</span>
-                  <Place lesson={m} progress={progress.get(item.id)} />
-                  {m.tracks.map((tr) => (
-                    <span key={tr.lang} lang={tr.lang} class="rounded-full bg-kraft px-2 font-semibold text-navy">
-                      {VOICE_LANGS.find((l) => l.code === tr.lang)?.short ?? tr.lang}
-                    </span>
-                  ))}
+                <Cover strokes={item.cover} />
+                <span class="min-w-0 flex-1">
+                  <span lang={pickLang(m.title)} dir="auto" class="block font-semibold">
+                    {pick(m.title)}
+                  </span>
+                  <span class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
+                    <span>{t(`subject.${m.subject}` as const)}</span>
+                    <span aria-hidden="true">·</span>
+                    <span dir="ltr">{formatTime(m.duration)}</span>
+                    <span aria-hidden="true">·</span>
+                    {/* Size is shown everywhere: it's the pitch. */}
+                    <span>{fill(t('size.mb'), { size: (item.file.size / 1_000_000).toFixed(1) })}</span>
+                    <Place lesson={m} progress={progress.get(item.id)} />
+                    {m.tracks.map((tr) => (
+                      <span key={tr.lang} lang={tr.lang} class="rounded-full bg-kraft px-2 font-semibold text-navy">
+                        {VOICE_LANGS.find((l) => l.code === tr.lang)?.short ?? tr.lang}
+                      </span>
+                    ))}
+                  </span>
                 </span>
               </button>
               <button
@@ -277,6 +302,19 @@ export function Library(props: {
       </button>
     </main>
   );
+}
+
+/** A small picture of the lesson's fullest page. Decorative: the title next to it says what it is. */
+function Cover(props: { strokes: CoverStroke[] | undefined }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const strokes = props.strokes;
+    if (!strokes) return;
+    const r = new Renderer(ref.current!, () => strokes); // follows the look (paper, contrast, dark) too
+    r.resize();
+    return () => r.destroy();
+  }, [props.strokes]);
+  return <canvas ref={ref} aria-hidden="true" class="aspect-[4/5] w-14 shrink-0 rounded-md border border-kraft" />;
 }
 
 /** Where the student is in a lesson: "Step 2 of 3" while watching, "✓ Watched" once finished. */
