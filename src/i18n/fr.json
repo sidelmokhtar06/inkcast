@@ -23,6 +23,7 @@
   "studio.ready": "Prêt à enregistrer",
   "studio.recording": "Enregistrement",
   "studio.paused": "En pause",
+  "studio.pausedStep": "L’étape {n} commence à la reprise",
   "mic.title": "Utiliser le micro ?",
   "mic.why": "Votre voix est enregistrée avec votre écriture. L'enregistrement reste sur cet appareil.",
   "mic.allow": "Autoriser le micro",

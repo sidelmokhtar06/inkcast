@@ -171,7 +171,7 @@ export function Studio(props: { onDone: (take: Take) => void; onBack: () => void
         <header class="flex min-h-14 items-center gap-3 px-4 pt-[env(safe-area-inset-top)]">
           {/* No way back mid-recording: Finish is the way out, so nothing is lost by a stray tap. */}
           {!live && rec !== 'starting' && rec !== 'stopping' && <BackButton onClick={props.onBack} />}
-          <Status state={rec} />
+          <Status state={rec} nextStep={recorder.stepCount()} />
           {live && (
             <span ref={timerRef} dir="ltr" class="font-semibold tabular-nums">
               0:00
@@ -348,7 +348,7 @@ export function Studio(props: { onDone: (take: Take) => void; onBack: () => void
 }
 
 /** Recording state as an icon + words, never colour alone. */
-function Status(props: { state: RecorderState }) {
+function Status(props: { state: RecorderState; nextStep: number }) {
   if (props.state === 'recording') {
     return (
       <span class="flex items-center gap-2 font-semibold">
@@ -359,11 +359,15 @@ function Status(props: { state: RecorderState }) {
   }
   if (props.state === 'paused') {
     return (
-      <span class="flex items-center gap-2 font-semibold">
-        <Icon class="size-4" filled>
+      <span class="flex items-center gap-2">
+        <Icon class="size-4 shrink-0" filled>
           <path d="M8 5h2v14H8z M14 5h2v14h-2z" />
         </Icon>
-        {t('studio.paused')}
+        <span class="flex flex-col leading-tight">
+          <span class="font-semibold">{t('studio.paused')}</span>
+          {/* Tells the teacher that pausing is how a lesson gets its steps. */}
+          <span class="text-sm text-muted">{fill(t('studio.pausedStep'), { n: String(props.nextStep) })}</span>
+        </span>
       </span>
     );
   }

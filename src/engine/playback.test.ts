@@ -101,6 +101,18 @@ describe('Recorder.log', () => {
     const ops = (r as unknown as { ops: TimedOp[] }).ops;
     expect(ops.map((o) => o.t)).toEqual([40, 0]);
   });
+
+  it('starts a new step at each page flip, never two at the same moment', () => {
+    const r = new Recorder();
+    let now = 1500;
+    (r as unknown as { time: () => number }).time = () => now;
+    r.log({ kind: 'page', n: 1 });
+    r.log({ kind: 'page', n: 0 }); // flipping back at the same moment adds no empty step
+    now = 3000;
+    r.log({ kind: 'page', n: 1 });
+    expect((r as unknown as { steps: number[] }).steps).toEqual([0, 1500, 3000]);
+    expect(r.stepCount()).toBe(3);
+  });
 });
 
 describe('Playback, frame by frame', () => {

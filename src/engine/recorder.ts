@@ -57,7 +57,17 @@ export class Recorder {
   readonly log = (op: BoardOp): void => {
     const t = op.kind === 'undo' || op.kind === 'page' ? this.time() : (op.times[0] ?? 0);
     this.ops.push({ ...op, t });
+    if (op.kind === 'page') this.addStep(t); // a new page is a new idea: it starts a step too
   };
+
+  /** How many steps so far (the Studio tells the teacher which step comes next). */
+  stepCount(): number {
+    return this.steps.length;
+  }
+
+  private addStep(t: number): void {
+    if (t > this.steps[this.steps.length - 1]!) this.steps.push(t);
+  }
 
   async start(): Promise<void> {
     if (this.mr) return;
@@ -88,8 +98,7 @@ export class Recorder {
     mr.addEventListener('pause', () => {
       this.clock.pause(performance.now());
       // Each pause starts a new step: teachers pause between ideas anyway.
-      const t = this.time();
-      if (t > this.steps[this.steps.length - 1]!) this.steps.push(t);
+      this.addStep(this.time());
       this.set('paused');
     });
     mr.addEventListener('resume', () => {

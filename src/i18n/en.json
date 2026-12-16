@@ -23,6 +23,7 @@
   "studio.ready": "Ready to record",
   "studio.recording": "Recording",
   "studio.paused": "Paused",
+  "studio.pausedStep": "Step {n} starts when you resume",
   "mic.title": "Use the microphone?",
   "mic.why": "Your voice is recorded with your writing. The recording stays on this device.",
   "mic.allow": "Allow microphone",
