@@ -3,7 +3,16 @@ import { useSyncExternalStore } from 'preact/compat';
 import { formatTime } from '../engine/clock';
 import { DecodeError, decode, type DecodeErrorCode } from '../engine/format/decode';
 import { VOICE_LANGS, fill, pick, pickLang, t } from '../i18n';
-import { deleteLesson, listLessons, restoreLesson, saveLesson, type StoredLesson } from '../store/db';
+import { cleanSteps, stepAt } from '../engine/steps';
+import {
+  deleteLesson,
+  listLessons,
+  listProgress,
+  restoreLesson,
+  saveLesson,
+  type Progress,
+  type StoredLesson,
+} from '../store/db';
 import { addSampleOnce } from '../store/sample';
 import { Icon } from '../ui/Icon';
 import { LangSwitch } from '../ui/LangSwitch';
@@ -36,11 +45,17 @@ export function Library(props: {
 }) {
   const [items, setItems] = useState<StoredLesson[] | null>(null);
   const [message, setMessage] = useState(props.notice ?? '');
-  const [deleted, setDeleted] = useState<StoredLesson | null>(null); // the last one deleted, for Undo
+  const [progress, setProgress] = useState(new Map<string, Progress>());
+  // The last one deleted, with the student's place in it, for Undo.
+  const [deleted, setDeleted] = useState<{ item: StoredLesson; progress?: Progress } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const installable = useSyncExternalStore(subscribeInstall, canInstall);
 
-  const refresh = () => listLessons().then(setItems);
+  const refresh = async () => {
+    const [lessons, places] = await Promise.all([listLessons(), listProgress().catch(() => new Map<string, Progress>())]);
+    setProgress(places);
+    setItems(lessons);
+  };
   useEffect(() => {
     void refresh();
     void addSampleOnce().then((added) => (added ? refresh() : undefined)); // first run: the sample lesson appears
@@ -75,13 +90,13 @@ export function Library(props: {
   async function onDelete(item: StoredLesson) {
     await deleteLesson(item.id);
     setMessage(fill(t('library.deleted'), { title: pick(item.manifest.title) }));
-    setDeleted(item);
+    setDeleted({ item, progress: progress.get(item.id) });
     await refresh();
   }
 
   async function onUndo() {
     if (!deleted) return;
-    await restoreLesson(deleted);
+    await restoreLesson(deleted.item, deleted.progress);
     say('');
     await refresh();
   }
@@ -201,6 +216,7 @@ export function Library(props: {
                   <span aria-hidden="true">·</span>
                   {/* Size is shown everywhere: it's the pitch. */}
                   <span>{fill(t('size.mb'), { size: (item.file.size / 1_000_000).toFixed(1) })}</span>
+                  <Place lesson={m} progress={progress.get(item.id)} />
                   {m.tracks.map((tr) => (
                     <span key={tr.lang} lang={tr.lang} class="rounded-full bg-kraft px-2 font-semibold text-navy">
                       {VOICE_LANGS.find((l) => l.code === tr.lang)?.short ?? tr.lang}
@@ -243,5 +259,35 @@ export function Library(props: {
         {t('library.about')}
       </button>
     </main>
+  );
+}
+
+/** Where the student is in a lesson: "Step 2 of 3" while watching, "✓ Watched" once finished. */
+function Place(props: { lesson: StoredLesson['manifest']; progress: Progress | undefined }) {
+  const { lesson: m, progress: p } = props;
+  if (!p) return null;
+  const steps = cleanSteps(m.steps, m.duration);
+  if (p.at > 0 && p.at < m.duration) {
+    return (
+      <>
+        <span aria-hidden="true">·</span>
+        <span class="font-semibold text-navy">
+          {fill(t('library.progress'), { n: String(stepAt(steps, p.at) + 1), m: String(steps.length) })}
+        </span>
+      </>
+    );
+  }
+  if (!p.finished) return null;
+  return (
+    <>
+      <span aria-hidden="true">·</span>
+      {/* A tick and the word: not colour alone. */}
+      <span class="flex items-center gap-1 font-semibold text-navy">
+        <Icon class="size-4">
+          <path d="M5 12l5 5 9-10" />
+        </Icon>
+        {t('library.watched')}
+      </span>
+    </>
   );
 }

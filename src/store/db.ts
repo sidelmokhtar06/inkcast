@@ -9,16 +9,32 @@ export interface StoredLesson {
   addedAt: number;
 }
 
+/** Where a student is in a lesson, so they can continue after closing the app. */
+export interface Progress {
+  id: string; // the lesson's id
+  at: number; // lesson ms where they left (0 = not started, or finished)
+  answered: number[]; // questions answered right, not asked again
+  finished: boolean;
+}
+
 interface Schema extends DBSchema {
   lessons: { key: string; value: StoredLesson; indexes: { addedAt: number } };
+  progress: { key: string; value: Progress }; // added in version 2
 }
 
 let dbPromise: Promise<IDBPDatabase<Schema>> | null = null;
 
 function db(): Promise<IDBPDatabase<Schema>> {
-  dbPromise ??= openDB<Schema>('inkcast', 1, {
-    upgrade(d) {
-      d.createObjectStore('lessons', { keyPath: 'id' }).createIndex('addedAt', 'addedAt');
+  dbPromise ??= openDB<Schema>('inkcast', 2, {
+    // Step by step from the version on the phone, so lessons saved by an older app are kept.
+    upgrade(d, oldVersion) {
+      if (oldVersion < 1) d.createObjectStore('lessons', { keyPath: 'id' }).createIndex('addedAt', 'addedAt');
+      if (oldVersion < 2) d.createObjectStore('progress', { keyPath: 'id' });
+    },
+    // A newer app version opened in another tab needs to upgrade: let go, the next call reopens.
+    blocking() {
+      void dbPromise?.then((d) => d.close());
+      dbPromise = null;
     },
   });
   return dbPromise;
@@ -41,12 +57,28 @@ export async function getLesson(id: string): Promise<StoredLesson | undefined> {
 }
 
 export async function deleteLesson(id: string): Promise<void> {
-  await (await db()).delete('lessons', id);
+  const d = await db();
+  await Promise.all([d.delete('lessons', id), d.delete('progress', id)]);
 }
 
-/** Puts a deleted lesson back exactly as it was (Undo), in its old place in the list. */
-export async function restoreLesson(lesson: StoredLesson): Promise<void> {
-  await (await db()).put('lessons', lesson);
+/** Puts a deleted lesson back exactly as it was (Undo), in its old place in the list, with its progress. */
+export async function restoreLesson(lesson: StoredLesson, progress?: Progress): Promise<void> {
+  const d = await db();
+  await d.put('lessons', lesson);
+  if (progress) await d.put('progress', progress);
+}
+
+export async function getProgress(id: string): Promise<Progress | undefined> {
+  return (await db()).get('progress', id);
+}
+
+/** All saved progress, by lesson id (for the Library). */
+export async function listProgress(): Promise<Map<string, Progress>> {
+  return new Map((await (await db()).getAll('progress')).map((p) => [p.id, p]));
+}
+
+export async function saveProgress(progress: Progress): Promise<void> {
+  await (await db()).put('progress', progress);
 }
 
 /** Asks the browser not to clear lessons when the phone is low on space. Not every browser can. */

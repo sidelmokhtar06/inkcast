@@ -4,7 +4,8 @@ import { formatTime } from '../engine/clock';
 import type { Lesson, Localized } from '../engine/format/types';
 import { nextCheckpoint } from '../engine/checkpoints';
 import { Playback } from '../engine/playback';
-import { cleanSteps, stepAt, stepRange } from '../engine/steps';
+import { cleanSteps, resumePoint, stepAt, stepRange } from '../engine/steps';
+import { getProgress, saveProgress } from '../store/db';
 import { fill, pick, pickLang, t } from '../i18n';
 import { BackButton } from '../ui/BackButton';
 import { ContrastToggle } from '../ui/ContrastToggle';
@@ -57,6 +58,8 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
   const [teacherPage, setTeacherPage] = useState(0);
   const [pageCount, setPageCount] = useState(1);
   const [looking, setLooking] = useState<number | null>(null);
+  const [resumed, setResumed] = useState<number | null>(null); // "Continuing from step n", until play
+  const finished = useRef(false); // watched to the end at least once (stays true when rewatching)
   const stepModeRef = useRef(stepMode);
   stepModeRef.current = stepMode;
 
@@ -105,10 +108,28 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
       sync(reached(audio.currentTime * 1000));
       raf = audio.paused ? 0 : requestAnimationFrame(frame);
     };
+    // The student's place, kept on the phone so they can continue after closing the app. Saved on every
+    // pause (that includes each step end and question), at the end, when the app is hidden (a call, the
+    // home button, the screen going off: a cheap phone may kill it after that) and when they leave.
+    const save = () =>
+      void saveProgress({
+        id: manifest.id,
+        at: finished.current && audio.ended ? 0 : Math.round(audio.currentTime * 1000),
+        answered: [...answered.current],
+        finished: finished.current,
+      }).catch(() => {}); // storage full or blocked: they just start from the beginning next time
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') save();
+    };
     // A question at the very end: the voice ends before a frame sees it.
-    const onEnded = () => sync(reached(duration));
+    const onEnded = () => {
+      sync(reached(duration));
+      finished.current = true;
+      save();
+    };
     const onPlay = () => {
       setPlaying(true);
+      setResumed(null);
       setDone(null);
       setAsking(null);
       armStop();
@@ -117,6 +138,7 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
     const onPause = () => {
       setPlaying(false);
       draw(); // the exact stop position
+      save();
     };
     const onSeeked = () => {
       if (!audio.paused) armStop();
@@ -126,7 +148,23 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
     audio.addEventListener('pause', onPause);
     audio.addEventListener('seeked', onSeeked);
     audio.addEventListener('ended', onEnded);
+    document.addEventListener('visibilitychange', onHide);
     draw();
+
+    // Continue where the student left off: from the start of that step, with their answers kept.
+    let gone = false;
+    void getProgress(manifest.id)
+      .then((p) => {
+        if (gone || !p) return;
+        finished.current = p.finished;
+        answered.current = new Set(p.answered);
+        const from = resumePoint(steps, p.at, duration);
+        if (from <= 0 || !audio.paused) return;
+        audio.currentTime = from / 1000;
+        playback.render(from); // show the ink at once, before the audio catches up
+        setResumed(stepAt(steps, from) + 1);
+      })
+      .catch(() => {});
 
     return () => {
       cancelAnimationFrame(raf);
@@ -134,6 +172,9 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
       audio.removeEventListener('pause', onPause);
       audio.removeEventListener('seeked', onSeeked);
       audio.removeEventListener('ended', onEnded);
+      document.removeEventListener('visibilitychange', onHide);
+      gone = true;
+      save(); // leaving the lesson
       ro.disconnect();
       playback.destroy();
     };
@@ -178,6 +219,13 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
     playbackRef.current?.look(null);
     audioRef.current!.currentTime = ms / 1000;
     playbackRef.current?.render(ms); // show the ink at once, before the audio catches up
+  }
+
+  /** From the very beginning, every question asked again. */
+  function startOver() {
+    answered.current = new Set();
+    setResumed(null);
+    seek(0);
   }
 
   function hearAgain(i: number) {
@@ -348,6 +396,20 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
             </section>
           ) : (
             <>
+              {resumed !== null && (
+                <div class="flex w-full max-w-2xl flex-wrap items-center justify-between gap-2 px-2">
+                  <p role="status" class="font-semibold">
+                    {fill(t('player.resumed'), { n: String(resumed) })}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={startOver}
+                    class={`h-11 rounded-full bg-kraft px-4 font-semibold ${FOCUS}`}
+                  >
+                    {t('player.startOver')}
+                  </button>
+                </div>
+              )}
               {/* The transport runs left to right in every language, like the board. */}
               <div
                 dir="ltr"

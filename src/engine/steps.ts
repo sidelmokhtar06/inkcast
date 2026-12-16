@@ -21,3 +21,13 @@ export function stepAt(steps: readonly number[], ms: number): number {
 export function stepRange(steps: readonly number[], i: number, duration: number): [number, number] {
   return [steps[i] ?? 0, steps[i + 1] ?? duration];
 }
+
+/**
+ * Where a student continues a lesson they left at `at` (ms): the start of the step they were in, so
+ * they hear the whole idea again rather than half a sentence. Nothing saved, or left at the very end:
+ * the beginning.
+ */
+export function resumePoint(steps: readonly number[], at: number, duration: number): number {
+  if (!(at > 0) || at >= duration) return 0;
+  return steps[stepAt(steps, at)] ?? 0;
+}
