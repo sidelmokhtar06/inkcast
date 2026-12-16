@@ -275,10 +275,11 @@ Revised Dec 15 so everything in the demo video is built and polished:
 | **Never** | Accounts, server, AI transcription/translation, camera/video, analytics |
 
 **Status, Dec 16 night.** Built: record ink + voice, synced playback, step mode (stop after each
-step, hear again, speed), step notes (the "captions"), pages, offline Library with install, share /
-import / "Share to Inkcast", size compared with video, language switch with RTL UI, delete with undo,
-safe recording (auto-pause, keep the take if the mic is lost). **Not built yet from Must ship:
-checkpoints, high contrast.** Also not built: continue watching, data saver, pinch zoom.
+step, hear again, speed), step notes (the "captions"), checkpoints (questions that stop the lesson),
+high contrast (button, or the phone's "more contrast" setting), pages, offline Library with install,
+share / import / "Share to Inkcast", size compared with video, language switch with RTL UI, delete
+with undo, safe recording (auto-pause, keep the take if the mic is lost). All Must ship is built.
+Not built: continue watching, data saver, pinch zoom.
 
 When time is short: polish the must-ship features before adding should-ship ones. A small app that
 works smoothly beats a big one that stutters in the demo.

@@ -81,3 +81,21 @@ button {
   background: var(--color-highlight);
   border: 3px solid var(--color-paper);
 }
+
+/* High contrast (button in the Library and Player, or the phone's "more contrast" setting):
+   pure white page, black text, ruled lines almost gone so the ink stands out. The margin stays
+   red, the ink colours are swapped in the engine (render.ts), and focus rings get thicker and black. */
+[data-theme="contrast"] {
+  --color-paper: #FFFFFF;
+  --color-desk: #EDEDED;
+  --color-navy: #000000;
+  --color-muted: #262626;
+  --color-rule: #F0F0F0;
+  --color-kraft: #DDDDDD;
+  --color-wrong: #8B0000;
+}
+[data-theme="contrast"] :focus-visible {
+  outline: 3px solid #000000;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px #FFFFFF; /* a white halo keeps the ring visible on black buttons */
+}

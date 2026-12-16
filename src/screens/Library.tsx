@@ -7,6 +7,7 @@ import { deleteLesson, listLessons, restoreLesson, saveLesson, type StoredLesson
 import { addSampleOnce } from '../store/sample';
 import { Icon } from '../ui/Icon';
 import { LangSwitch } from '../ui/LangSwitch';
+import { ContrastToggle } from '../ui/ContrastToggle';
 import { shareLesson } from '../ui/share';
 import { mb, videoMb } from '../ui/size';
 import { canInstall, install, isApple, isInstalled, subscribeInstall } from '../ui/install';
@@ -96,7 +97,10 @@ export function Library(props: {
     <main class="mx-auto min-h-dvh max-w-2xl bg-desk px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))]">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <h1 class="text-3xl font-semibold">{t('library.title')}</h1>
-        <LangSwitch />
+        <div class="flex items-center gap-2">
+          <ContrastToggle />
+          <LangSwitch />
+        </div>
       </div>
       <p class="mt-1 text-muted">{fill(t('library.storage'), { size: totalMb })}</p>
       {/* The pitch, shown where it's true: these same lessons as video. */}

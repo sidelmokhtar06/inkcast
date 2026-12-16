@@ -7,6 +7,7 @@ import { Playback } from '../engine/playback';
 import { cleanSteps, stepAt, stepRange } from '../engine/steps';
 import { fill, pick, t } from '../i18n';
 import { BackButton } from '../ui/BackButton';
+import { ContrastToggle } from '../ui/ContrastToggle';
 import { BoardFrame } from '../ui/BoardFrame';
 import { Icon } from '../ui/Icon';
 import { Timeline, paintTimeline } from '../ui/Timeline';
@@ -235,6 +236,7 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
         >
           <span dir="ltr">{speed}×</span>
         </button>
+        <ContrastToggle />
       </header>
 
       <div class="flex min-h-0 min-w-0 flex-col landscape:col-start-1 landscape:row-span-2 landscape:row-start-1">

@@ -15,7 +15,8 @@ mode, and Android Chrome can install it).
 
 - Write on a notebook page and talk. Pen, a partial eraser, 4 inks, undo, and as many pages as needed.
 - Pausing the recording ends a step (so does turning the page). While paused, add an optional
-  one-line note for that step, e.g. "Subtract 3 from both sides".
+  one-line note for that step, e.g. "Subtract 3 from both sides", or a question with 2–4 answers
+  that stops the lesson until the student answers.
 - Save, then share the lesson file on WhatsApp or anywhere else. It's a small `.inkcast` file.
 
 **Students** (cheap Android phones, expensive data):
@@ -27,6 +28,8 @@ mode, and Android Chrome can install it).
 - The step's note is shown under the board and read by screen readers, for students who can't hear
   the voice or who read the teaching language better than they hear it.
 - While paused, look back at earlier pages.
+- High contrast: a white page, black text and darker, thicker ink. It's one button in the Library
+  and the Player, and it turns on by itself if the phone asks for more contrast.
 - Everything works offline. Lessons stay on the phone; nothing is uploaded anywhere.
 
 The app is in English, French and Arabic (right-to-left layout; the board and the maths never

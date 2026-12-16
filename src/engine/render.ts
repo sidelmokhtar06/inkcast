@@ -2,11 +2,31 @@ import { BOARD_H, BOARD_W, SCALE, type Stroke } from './board';
 
 /** Paper theme ink colours (graphite, red, blue, green). Events store the index only. */
 export const PALETTE = ['#2B2B2B', '#C8423B', '#2F5DA8', '#2E7D5B'] as const;
+/** High contrast: the same 4 inks, darker and stronger on pure white (each ≥ 7:1). */
+export const CONTRAST_PALETTE = ['#000000', '#A1001F', '#0035B3', '#005C26'] as const;
+
+// The theme only remaps colours and widths at draw time, so every lesson, old or new, follows it.
+let palette: readonly string[] = PALETTE;
+let widthBoost = 1;
+let ringColor = '#1F2A44';
+const renderers = new Set<Renderer>();
+
+/** Switch every board to (or from) high contrast; boards on screen redraw at once. */
+export function setHighContrast(on: boolean): void {
+  palette = on ? CONTRAST_PALETTE : PALETTE;
+  widthBoost = on ? 1.5 : 1; // thicker ink is easier to see
+  ringColor = on ? '#000000' : '#1F2A44';
+  for (const r of renderers) r.requestRedraw();
+}
+
+/** The colour of ink i in the current theme. */
+export function inkColor(i: number): string {
+  return palette[i] ?? palette[0]!;
+}
 
 // Lines never get thinner than this on screen (CSS px), so writing stays readable on small phones.
 const MIN_CSS_WIDTH = 1.5;
-// The eraser ring is UI, not ink, so it isn't a palette colour: navy, the app's text colour.
-const RING_COLOR = '#1F2A44';
+// The eraser ring is UI, not ink, so it isn't a palette colour: the app's text colour (ringColor).
 
 type Ink = Pick<Stroke, 'color' | 'width' | 'points'>;
 type Ring = { x: number; y: number; r: number } | null;
@@ -35,6 +55,7 @@ export class Renderer {
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas 2D is not available');
     this.ctx = ctx;
+    renderers.add(this);
   }
 
   /** Match the bitmap to the on-screen size. DPR is capped at 2: sharper costs cheap phones fill-rate for no visible gain. */
@@ -77,6 +98,7 @@ export class Renderer {
 
   destroy(): void {
     cancelAnimationFrame(this.frame);
+    renderers.delete(this);
   }
 
   private schedule(): void {
@@ -112,7 +134,7 @@ export class Renderer {
     const { ctx, k } = this;
     ctx.setTransform(k, 0, 0, k, 0, 0);
     ctx.lineWidth = this.minWidth / k;
-    ctx.strokeStyle = RING_COLOR;
+    ctx.strokeStyle = ringColor;
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.stroke();
@@ -182,10 +204,10 @@ export class Renderer {
   private setPen(color: number, width: number): CanvasRenderingContext2D {
     const { ctx, k } = this;
     ctx.setTransform(k, 0, 0, k, 0, 0); // draw in board units; the transform scales to pixels
-    ctx.lineWidth = Math.max(width, this.minWidth / k);
+    ctx.lineWidth = Math.max(width * widthBoost, this.minWidth / k);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = ctx.fillStyle = PALETTE[color] ?? PALETTE[0];
+    ctx.strokeStyle = ctx.fillStyle = inkColor(color);
     return ctx;
   }
 }

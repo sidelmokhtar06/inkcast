@@ -85,6 +85,7 @@
   "welcome.size": "This page of ink: {size} KB",
   "welcome.replay": "Tap the page to watch it again",
   "library.about": "What is Inkcast?",
+  "theme.contrast": "High contrast",
   "lang.label": "Language",
   "library.delete": "Delete",
   "library.deleted": "Deleted “{title}”.",

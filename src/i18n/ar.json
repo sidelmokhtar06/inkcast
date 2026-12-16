@@ -85,6 +85,7 @@
   "welcome.size": "حبر هذه الصفحة: {size} كيلوبايت",
   "welcome.replay": "اضغط على الصفحة لمشاهدتها مرة أخرى",
   "library.about": "ما هو Inkcast؟",
+  "theme.contrast": "تباين عالٍ",
   "lang.label": "اللغة",
   "library.delete": "حذف",
   "library.deleted": "تم حذف «{title}».",

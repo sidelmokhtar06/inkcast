@@ -4,7 +4,7 @@ import { Board, SCALE } from '../engine/board';
 import { StrokeSmoother, attachCapture } from '../engine/capture';
 import { formatTime } from '../engine/clock';
 import { Recorder, complete, micPermission, type QuestionDraft, type RecorderState, type Take } from '../engine/recorder';
-import { PALETTE, Renderer } from '../engine/render';
+import { PALETTE, Renderer, inkColor } from '../engine/render';
 import { fill, t } from '../i18n';
 import { BackButton } from '../ui/BackButton';
 import { BoardFrame } from '../ui/BoardFrame';
@@ -263,15 +263,15 @@ export function Studio(props: { onDone: (take: Take) => void; onBack: () => void
               onClick={() => setPaletteOpen(!paletteOpen)}
               class={`grid size-11 place-items-center rounded-full ${FOCUS}`}
             >
-              <span class="size-7 rounded-full border-2 border-paper" style={{ background: PALETTE[color] }} />
+              <span class="size-7 rounded-full border-2 border-paper" style={{ background: inkColor(color) }} />
             </button>
             {paletteOpen && (
               <div class="absolute inset-x-0 bottom-full mb-3 flex justify-center landscape:start-auto landscape:end-full landscape:inset-y-0 landscape:mb-0 landscape:me-3 landscape:items-center">
                 <div class="flex gap-1 rounded-[28px] bg-navy p-1.5 landscape:flex-col">
-                  {PALETTE.map((hex, i) => (
+                  {PALETTE.map((_, i) => (
                     <button
                       type="button"
-                      key={hex}
+                      key={i}
                       aria-label={t(INK_NAMES[i]!)}
                       aria-pressed={color === i}
                       onClick={() => {
@@ -282,7 +282,7 @@ export function Studio(props: { onDone: (take: Take) => void; onBack: () => void
                       class={`grid size-11 place-items-center rounded-full ${FOCUS}`}
                     >
                       {/* The chosen ink shows a tick (a shape), not just a different look. */}
-                      <span class="grid size-7 place-items-center rounded-full border-2 border-paper" style={{ background: hex }}>
+                      <span class="grid size-7 place-items-center rounded-full border-2 border-paper" style={{ background: inkColor(i) }}>
                         {color === i && (
                           <Icon class="size-4">
                             <path d="M5 12l5 5 9-10" />
