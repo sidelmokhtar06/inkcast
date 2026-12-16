@@ -33,8 +33,16 @@ sw.addEventListener('activate', (e) => {
   );
 });
 
+// A lesson shared to Inkcast waits here until the app picks it up. Not "inkcast-…", so a new app
+// version doesn't delete it.
+const INBOX = 'shared-inbox';
+
 sw.addEventListener('fetch', (e) => {
   const req = e.request;
+  if (req.method === 'POST' && new URL(req.url).pathname.endsWith('/share-target')) {
+    e.respondWith(receiveShare(req));
+    return;
+  }
   if (req.method !== 'GET' || new URL(req.url).origin !== sw.location.origin) return;
   // Cache first: on a slow or costly connection the app opens instantly and uses no data.
   // Opening the app (a navigation) always gets the cached app page. ignoreVary: servers often send
@@ -47,6 +55,17 @@ sw.addEventListener('fetch', (e) => {
     })(),
   );
 });
+
+/** Keeps the shared file, then opens the app, which checks and saves it (src/store/shared.ts). */
+async function receiveShare(req: Request): Promise<Response> {
+  try {
+    const file = (await req.formData()).get('lesson');
+    if (file instanceof File) await (await caches.open(INBOX)).put(url('shared-lesson'), new Response(file));
+  } catch {
+    // nothing usable was shared: the app just opens
+  }
+  return Response.redirect(url('./?shared=1'), 303);
+}
 
 /** A copy of a response that no longer says it came through a redirect (see HOME above). */
 async function unredirected(res: Response): Promise<Response> {

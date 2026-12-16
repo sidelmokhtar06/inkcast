@@ -22,9 +22,19 @@ const IMPORT_ERRORS: Record<DecodeErrorCode, Parameters<typeof t>[0]> = {
   'missing-audio': 'import.bad',
 };
 
-export function Library(props: { onRecord: () => void; onOpen: (id: string) => Promise<void>; onAbout: () => void }) {
+/** What to tell the user when a lesson file can't be imported (also used for shared files). */
+export function importError(e: unknown): string {
+  return t(e instanceof DecodeError ? IMPORT_ERRORS[e.code] : 'import.failed');
+}
+
+export function Library(props: {
+  onRecord: () => void;
+  onOpen: (id: string) => Promise<void>;
+  onAbout: () => void;
+  notice?: string; // a message to show on arrival, e.g. a shared file that couldn't be read
+}) {
   const [items, setItems] = useState<StoredLesson[] | null>(null);
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState(props.notice ?? '');
   const [deleted, setDeleted] = useState<StoredLesson | null>(null); // the last one deleted, for Undo
   const fileRef = useRef<HTMLInputElement>(null);
   const installable = useSyncExternalStore(subscribeInstall, canInstall);
@@ -43,7 +53,7 @@ export function Library(props: { onRecord: () => void; onOpen: (id: string) => P
       say(t('library.imported'));
       await refresh();
     } catch (e) {
-      say(t(e instanceof DecodeError ? IMPORT_ERRORS[e.code] : 'import.failed'));
+      say(importError(e));
     }
   }
 

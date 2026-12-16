@@ -1,19 +1,20 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { useSyncExternalStore } from 'preact/compat';
 import { decode } from './engine/format/decode';
 import type { Lesson } from './engine/format/types';
 import type { Take } from './engine/recorder';
-import { Library } from './screens/Library';
+import { Library, importError } from './screens/Library';
 import { Player } from './screens/Player';
 import { Save } from './screens/Save';
 import { Studio } from './screens/Studio';
 import { Welcome } from './screens/Welcome';
 import { currentLang, subscribeLang } from './i18n';
-import { getLesson } from './store/db';
+import { getLesson, saveLesson } from './store/db';
+import { takeShared } from './store/shared';
 
 type Screen =
   | { name: 'welcome' }
-  | { name: 'library' }
+  | { name: 'library'; notice?: string }
   | { name: 'studio' }
   | { name: 'save'; take: Take }
   | { name: 'play'; lesson: Lesson };
@@ -42,6 +43,20 @@ export function App() {
     setScreen(next);
   };
 
+  // Opened by "Share to Inkcast": check the file like any import, save it, and play it at once.
+  useEffect(() => {
+    void takeShared().then(async (bytes) => {
+      if (!bytes) return;
+      try {
+        const lesson = decode(bytes);
+        await saveLesson(lesson.manifest, bytes);
+        leaveWelcome({ name: 'play', lesson });
+      } catch (e) {
+        leaveWelcome({ name: 'library', notice: importError(e) });
+      }
+    });
+  }, []);
+
   /** Throws if the stored lesson can't be read: the Library shows a message. */
   async function open(id: string) {
     const stored = await getLesson(id);
@@ -58,9 +73,11 @@ export function App() {
     case 'library':
       return (
         <Library
+          key={screen.notice ?? ''}
           onRecord={() => setScreen({ name: 'studio' })}
           onOpen={open}
           onAbout={() => setScreen({ name: 'welcome' })}
+          notice={screen.notice}
         />
       );
     case 'studio':
