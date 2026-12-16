@@ -12,10 +12,14 @@ const files: Precache = (self as unknown as { __WB_MANIFEST: Precache }).__WB_MA
 // One cache per build: any changed file gives a new name, so old and new never mix.
 const CACHE = `inkcast-${hash(files.map((f) => f.url + (f.revision ?? '')).join('|'))}`;
 const url = (path: string) => new URL(path, sw.registration.scope).href;
+// The app page is kept under its real address, the folder itself: hosts like Cloudflare Pages
+// redirect /index.html to /, and Chrome refuses a redirected response when opening a page.
+const HOME = url('./');
 
 sw.addEventListener('install', (e) => {
   // Everything is fetched before this version takes over; if one file fails, the old one stays.
-  const urls = [...new Set(files.map((f) => url(f.url)))]; // the list can repeat a file; addAll refuses repeats
+  // The list can repeat a file, and addAll refuses repeats.
+  const urls = [...new Set(files.map((f) => (f.url === 'index.html' ? HOME : url(f.url))))];
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(urls)));
   void sw.skipWaiting(); // one bundle, loaded at start: a page already open keeps working
 });
@@ -33,16 +37,22 @@ sw.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== sw.location.origin) return;
   // Cache first: on a slow or costly connection the app opens instantly and uses no data.
-  // Opening the app (a navigation) always gets the cached index.html. ignoreVary: servers often send
+  // Opening the app (a navigation) always gets the cached app page. ignoreVary: servers often send
   // "Vary: Origin", and module scripts carry an Origin header, so the stored copy would never match.
   e.respondWith(
     (async () => {
-      const key = req.mode === 'navigate' ? url('index.html') : req;
+      const key = req.mode === 'navigate' ? HOME : req;
       const cached = await caches.match(key, { ignoreSearch: true, ignoreVary: true });
-      return cached ?? fetch(req);
+      return cached ? unredirected(cached) : fetch(req);
     })(),
   );
 });
+
+/** A copy of a response that no longer says it came through a redirect (see HOME above). */
+async function unredirected(res: Response): Promise<Response> {
+  if (!res.redirected) return res;
+  return new Response(await res.blob(), { status: res.status, statusText: res.statusText, headers: res.headers });
+}
 
 /** A short text fingerprint (FNV-1a); only used to name the cache. */
 function hash(s: string): string {
