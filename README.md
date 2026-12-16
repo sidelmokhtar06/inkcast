@@ -9,6 +9,8 @@ Built solo for **Ryze Hacks 2026** (Accessible Education track).
 **▶ Try it: https://inkcast.sidi-elmokhtar.workers.dev.** Open it once online. After that it works in
 airplane mode, and Android Chrome can install it like an app. A sample lesson is already inside.
 
+**🎬 Demo video (2:37): https://youtu.be/nI8U9NOIbQY**
+
 ![Four phone screens: the lesson library, a lesson playing with the ink and its note, a question
 that stops the lesson, and the same lesson in Arabic with white ink on black](docs/images/students.png)
 
@@ -111,6 +113,20 @@ script.
 | Offline | Loads with the server shut down, after one visit (tested in headless Chrome) |
 | Playback on a slow phone | CPU slowed 6× in headless Chrome, busy 4-page lesson: 60 fps while ink is written; during long eraser swipes on a full page the slowest frames drop to about 17 fps |
 
+## Limits and what's next
+
+- **Measured, not yet field-tested.** The numbers above come from headless Chrome with a slowed-down
+  CPU. Testing on real low-end phones with teachers and students is the next step.
+- **Long eraser swipes** on a full page are the slowest part of playback (about 17 fps at worst).
+- **Voices are added one language at a time**, by a teacher who speaks it. Next: spoken-only
+  languages such as Hassaniya and Wolof, and lessons grouped into series.
+
+## Before the event
+
+On Dec 8–9 I wrote a product brief ([docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md)) and tried the
+browser APIs in a throwaway prototype. No code from it is in this repository; every commit here was
+made during the event (Dec 10–17, 2026).
+
 ## Run it
 
 ```
@@ -142,3 +158,7 @@ npm run build && npm run preview   # test offline here, not in dev
   footage is screen recordings of the live app in headless Chrome at phone size, edited with ffmpeg.
   Music: "Wallpaper" by Kevin MacLeod ([incompetech.com](https://incompetech.com)), licensed under
   [Creative Commons: By Attribution 4.0](http://creativecommons.org/licenses/by/4.0/).
+
+## License
+
+MIT, see [LICENSE](LICENSE). The demo music is by Kevin MacLeod under CC BY 4.0 (see credits above).
