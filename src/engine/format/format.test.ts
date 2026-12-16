@@ -57,6 +57,16 @@ describe('round trip', () => {
     expect(new Uint8Array(await back.audio[file]!.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3, 4, 5]));
   });
 
+  it('keeps step notes as captions in the voice language, and none when there are none', async () => {
+    const audio = new Blob([new Uint8Array([1])], { type: 'audio/webm' });
+    const info = { title: 'x', subject: 'maths' as const, lang: 'ar' };
+    const take = { ops: [], audio, duration: 3000, steps: [0, 1500] };
+    const withNotes = lessonFromTake({ ...take, notes: ['اطرح 3', ''] }, info);
+    expect(decode(await encode(withNotes)).manifest.captions).toEqual({ ar: ['اطرح 3', ''] });
+    const without = lessonFromTake({ ...take, notes: ['', ''] }, info);
+    expect(decode(await encode(without)).manifest.captions).toEqual({});
+  });
+
   it('puts manifest and events before the audio in the zip', async () => {
     const names = Object.keys(unzipSync(await encode(sampleLesson())));
     expect(names).toEqual(['manifest.json', 'events.json', 'audio/en.webm']);

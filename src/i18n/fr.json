@@ -97,5 +97,13 @@
   "library.install": "Installer l’app (marche hors ligne)",
   "library.howInstall": "Comment installer (marche hors ligne)",
   "library.installChrome": "Dans Chrome, ouvrez le menu ⋮ et touchez « Installer l’application » ou « Ajouter à l’écran d’accueil ».",
-  "library.installApple": "Dans Safari, touchez Partager, puis « Sur l’écran d’accueil »."
+  "library.installApple": "Dans Safari, touchez Partager, puis « Sur l’écran d’accueil ».",
+  "studio.stepDone": "Étape {n} terminée",
+  "studio.addNote": "Ajouter une note",
+  "studio.editNote": "Modifier la note",
+  "studio.noteFor": "Note pour l’étape {n}",
+  "studio.noteHelp": "Facultatif. Une ligne courte que les élèves lisent sous le tableau, par ex. « Soustraire 3 des deux côtés ».",
+  "studio.noteDone": "OK",
+  "save.lastNote": "Note pour la dernière étape (facultatif)",
+  "save.note": "Note sous le tableau (facultatif)"
 }

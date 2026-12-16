@@ -48,6 +48,9 @@ export function Save(props: { take: Take; onSaved: () => void; onDiscard: () => 
   const [lang, setLang] = useState<string>(last.lang);
   const [typed, setTyped] = useState<string | null>(null); // null = the teacher hasn't typed a title
   const title = typed ?? suggestTitle(subject); // the suggestion follows the subject until they type
+  const lastStep = props.take.steps.length - 1;
+  // The last step ends with Finish, not a pause, so its note is written here.
+  const [lastNote, setLastNote] = useState(props.take.notes[lastStep] ?? '');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -58,7 +61,9 @@ export function Save(props: { take: Take; onSaved: () => void; onDiscard: () => 
     setBusy(true);
     setFailed(false);
     try {
-      const lesson = lessonFromTake(props.take, { title: title.trim(), subject, lang });
+      const notes = props.take.notes.slice();
+      notes[lastStep] = lastNote.trim();
+      const lesson = lessonFromTake({ ...props.take, notes }, { title: title.trim(), subject, lang });
       await saveLesson(lesson.manifest, await encode(lesson));
       rememberChoice(subject, lang);
       props.onSaved();
@@ -83,6 +88,18 @@ export function Save(props: { take: Take; onSaved: () => void; onDiscard: () => 
             value={title}
             onInput={(e) => setTyped(e.currentTarget.value)}
             onFocus={(e) => typed === null && e.currentTarget.select()} // one keystroke replaces the suggestion
+            class={`h-12 rounded-[12px] border-2 border-navy/20 bg-paper px-3 ${FOCUS}`}
+          />
+        </label>
+
+        <label class="flex flex-col gap-2">
+          <span class="font-semibold">{lastStep > 0 ? t('save.lastNote') : t('save.note')}</span>
+          <input
+            type="text"
+            dir="auto"
+            maxLength={200}
+            value={lastNote}
+            onInput={(e) => setLastNote(e.currentTarget.value)}
             class={`h-12 rounded-[12px] border-2 border-navy/20 bg-paper px-3 ${FOCUS}`}
           />
         </label>

@@ -97,5 +97,13 @@
   "library.install": "Install app (works offline)",
   "library.howInstall": "How to install (works offline)",
   "library.installChrome": "In Chrome, open the ⋮ menu and tap “Install app” or “Add to home screen”.",
-  "library.installApple": "In Safari, tap Share, then “Add to Home Screen”."
+  "library.installApple": "In Safari, tap Share, then “Add to Home Screen”.",
+  "studio.stepDone": "Step {n} done",
+  "studio.addNote": "Add a note",
+  "studio.editNote": "Edit note",
+  "studio.noteFor": "Note for step {n}",
+  "studio.noteHelp": "Optional. One short line students read under the board, e.g. “Subtract 3 from both sides”.",
+  "studio.noteDone": "Done",
+  "save.lastNote": "Note for the last step (optional)",
+  "save.note": "Note under the board (optional)"
 }

@@ -69,6 +69,19 @@ describe('Recorder', () => {
     expect(r.getState()).toBe('idle');
   });
 
+  it('keeps a note per step, trimmed, with "" for steps without one', async () => {
+    const r = new Recorder();
+    await r.start();
+    (r as unknown as { time: () => number }).time = () => 1000;
+    r.pause(); // step 2 starts at 1000
+    r.setNote(0, '  Subtract 3 from both sides ');
+    r.setNote(5, 'no such step'); // ignored
+    expect(r.note(0)).toBe('  Subtract 3 from both sides ');
+    const take = await r.stop();
+    expect(take.steps).toEqual([0]); // the stop is at 1000 too (clock stubbed), so step 2 is empty and dropped
+    expect(take.notes).toEqual(['Subtract 3 from both sides']);
+  });
+
   it('pauses when the mic is muted (a phone call), which also starts a new step', async () => {
     const r = new Recorder();
     await r.start();

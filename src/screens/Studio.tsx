@@ -25,6 +25,7 @@ export function Studio(props: { onDone: (take: Take) => void; onBack: () => void
   const [color, setColor] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [askMic, setAskMic] = useState(false);
+  const [noteOpen, setNoteOpen] = useState(false);
   const canUndo = useSyncExternalStore(board.subscribe, board.canUndo);
   const page = useSyncExternalStore(board.subscribe, board.page);
   const pageCount = useSyncExternalStore(board.subscribe, board.pageCount);
@@ -188,7 +189,12 @@ export function Studio(props: { onDone: (take: Take) => void; onBack: () => void
         <header class="flex min-h-14 items-center gap-3 px-4 pt-[env(safe-area-inset-top)]">
           {/* No way back mid-recording: Finish is the way out, so nothing is lost by a stray tap. */}
           {!live && rec !== 'starting' && rec !== 'stopping' && rec !== 'interrupted' && <BackButton onClick={props.onBack} />}
-          <Status state={rec} nextStep={recorder.stepCount()} />
+          <Status
+            state={rec}
+            nextStep={recorder.stepCount()}
+            noted={recorder.note(recorder.stepCount() - 2).trim() !== ''}
+            onNote={() => setNoteOpen(true)}
+          />
           {live && (
             <span ref={timerRef} dir="ltr" class="font-semibold tabular-nums">
               0:00
@@ -313,6 +319,14 @@ export function Studio(props: { onDone: (take: Take) => void; onBack: () => void
         </div>
       </div>
 
+      {noteOpen && rec === 'paused' && (
+        <NoteSheet
+          step={recorder.stepCount() - 1}
+          value={recorder.note(recorder.stepCount() - 2)}
+          onInput={(text) => recorder.setNote(recorder.stepCount() - 2, text)}
+          onClose={() => setNoteOpen(false)}
+        />
+      )}
       {askMic && (
         <Sheet
           title={t('mic.title')}
@@ -368,7 +382,11 @@ export function Studio(props: { onDone: (take: Take) => void; onBack: () => void
 }
 
 /** Recording state as an icon + words, never colour alone. */
-function Status(props: { state: RecorderState; nextStep: number }) {
+/**
+ * Recording state as an icon + words, never colour alone. While paused after a step, the status is
+ * also the way to add a note for that step (it teaches that pausing is how a lesson gets its steps).
+ */
+function Status(props: { state: RecorderState; nextStep: number; noted: boolean; onNote: () => void }) {
   if (props.state === 'recording') {
     return (
       <span class="flex items-center gap-2 font-semibold">
@@ -378,17 +396,45 @@ function Status(props: { state: RecorderState; nextStep: number }) {
     );
   }
   if (props.state === 'paused') {
+    const pauseIcon = (
+      <Icon class="size-4 shrink-0" filled>
+        <path d="M8 5h2v14H8z M14 5h2v14h-2z" />
+      </Icon>
+    );
+    if (props.nextStep < 2) {
+      return (
+        <span class="flex items-center gap-2">
+          {pauseIcon}
+          <span class="flex flex-col leading-tight">
+            <span class="font-semibold">{t('studio.paused')}</span>
+            <span class="text-sm text-muted">{fill(t('studio.pausedStep'), { n: String(props.nextStep) })}</span>
+          </span>
+        </span>
+      );
+    }
+    const done = String(props.nextStep - 1);
     return (
-      <span class="flex items-center gap-2">
-        <Icon class="size-4 shrink-0" filled>
-          <path d="M8 5h2v14H8z M14 5h2v14h-2z" />
-        </Icon>
+      <button
+        type="button"
+        onClick={props.onNote}
+        class={`-ms-2 flex min-h-11 items-center gap-2 rounded-[12px] px-2 text-start ${FOCUS}`}
+      >
+        {pauseIcon}
         <span class="flex flex-col leading-tight">
           <span class="font-semibold">{t('studio.paused')}</span>
-          {/* Tells the teacher that pausing is how a lesson gets its steps. */}
-          <span class="text-sm text-muted">{fill(t('studio.pausedStep'), { n: String(props.nextStep) })}</span>
+          <span class="flex items-center gap-1 text-sm text-muted">
+            {fill(t('studio.stepDone'), { n: done })} ·{' '}
+            <span class="font-semibold text-navy underline underline-offset-2">
+              {props.noted ? t('studio.editNote') : t('studio.addNote')}
+            </span>
+            {props.noted && (
+              <Icon class="size-4 text-navy">
+                <path d="M5 12l5 5 9-10" />
+              </Icon>
+            )}
+          </span>
         </span>
-      </span>
+      </button>
     );
   }
   return <span class="text-muted">{t('studio.ready')}</span>;
@@ -414,6 +460,50 @@ function ToolButton(props: {
     >
       <Icon class="size-6">{props.children}</Icon>
     </button>
+  );
+}
+
+/** The note for a finished step: one optional line students read under the board. */
+function NoteSheet(props: { step: number; value: string; onInput: (text: string) => void; onClose: () => void }) {
+  return (
+    <div
+      class="fixed inset-0 z-10 flex items-end justify-center bg-navy/40"
+      role="presentation"
+      onClick={props.onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="note-title"
+        onClick={(e) => e.stopPropagation()}
+        class="w-full max-w-md rounded-t-[18px] bg-paper p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            props.onClose();
+          }}
+        >
+          <label id="note-title" for="step-note" class="text-xl font-semibold">
+            {fill(t('studio.noteFor'), { n: String(props.step) })}
+          </label>
+          <p class="mt-2 text-muted">{t('studio.noteHelp')}</p>
+          <input
+            id="step-note"
+            type="text"
+            dir="auto"
+            autoFocus
+            maxLength={200}
+            defaultValue={props.value}
+            onInput={(e) => props.onInput(e.currentTarget.value)}
+            class={`mt-4 h-12 w-full rounded-[12px] border-2 border-navy/20 bg-desk px-3 ${FOCUS}`}
+          />
+          <button type="submit" class={`mt-4 h-12 w-full rounded-full bg-navy px-5 font-semibold text-paper ${FOCUS}`}>
+            {t('studio.noteDone')}
+          </button>
+        </form>
+      </div>
+    </div>
   );
 }
 

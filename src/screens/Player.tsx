@@ -22,6 +22,14 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
   const track = manifest.tracks[0]!; // decode() guarantees at least one track, with its audio
   const duration = manifest.duration;
   const steps = useMemo(() => cleanSteps(manifest.steps, duration), [props.lesson]);
+  // The teacher's step notes, in the voice's language if there, else whichever language there is.
+  // Lined up with the cleaned steps (an empty step's note can't be shown, so it's skipped).
+  const notes = useMemo(() => {
+    const byLang = manifest.captions;
+    const lang = byLang[track.lang] ? track.lang : Object.keys(byLang)[0];
+    const lines = lang ? byLang[lang]! : [];
+    return { lang, lines: steps.map((start) => lines[manifest.steps.lastIndexOf(start)] ?? '') };
+  }, [props.lesson]);
   const url = useMemo(() => URL.createObjectURL(props.lesson.audio[track.file]!), [props.lesson]);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -181,6 +189,9 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
   const stepped = steps.length > 1;
   // Shown from the start in any lesson with pages, so the board doesn't shrink when page 2 appears.
   const hasPages = useMemo(() => ops.some((op) => op.kind === 'page'), [props.lesson]);
+  const hasNotes = notes.lines.some((n) => n);
+  // While the "End of step" card shows, keep that step's note: it's what the student reads in the pause.
+  const note = notes.lines[done ?? step] ?? '';
 
   return (
     // Portrait: board on top, controls below. Landscape (phone on its side, tablet, laptop): the board
@@ -201,11 +212,24 @@ export function Player(props: { lesson: Lesson; onBack: () => void }) {
       </header>
 
       <div class="flex min-h-0 min-w-0 flex-col landscape:col-start-1 landscape:row-span-2 landscape:row-start-1">
-        <BoardFrame canvasRef={canvasRef} label={t('studio.board')} />
+        {/* For screen readers, the board is described by the step's note when there is one. */}
+        <BoardFrame canvasRef={canvasRef} label={note || t('studio.board')} />
       </div>
       <audio ref={audioRef} src={url} preload="auto" />
 
       <div class="flex flex-col landscape:col-start-2 landscape:row-start-2 landscape:justify-center landscape:overflow-y-auto">
+        {/* The step's note, for students who can't hear the voice or read better than they listen.
+            Always there (even empty) in a lesson with notes, so the board never jumps. */}
+        {hasNotes && (
+          <p
+            aria-live="polite"
+            lang={notes.lang}
+            dir="auto"
+            class="mx-auto mt-1 min-h-[4.5rem] w-[calc(100%-1rem)] max-w-2xl rounded-[14px] bg-paper px-4 py-3 text-lg leading-6 font-semibold"
+          >
+            {note}
+          </p>
+        )}
         {/* Pages run left to right like the board. While paused, a student can look back at any page. */}
         {hasPages && (
           <nav

@@ -10,6 +10,7 @@ export interface Take {
   audio: Blob;
   duration: number; // ms
   steps: number[]; // step start times: 0, then each pause
+  notes: string[]; // the teacher's optional note for each step ("" = none), same order as steps
 }
 
 export type RecorderState =
@@ -50,6 +51,7 @@ export class Recorder {
   private done: Promise<Take> | null = null; // resolves when the recorder stops, asked to or not
   private ops: TimedOp[] = [];
   private steps: number[] = [0];
+  private notes: string[] = [];
   private listeners = new Set<() => void>();
 
   /** Current recording time in ms. Before the first start this is 0, so early ink shows at once. */
@@ -63,6 +65,14 @@ export class Recorder {
   };
 
   /** How many steps so far (the Studio tells the teacher which step comes next). */
+  /** The teacher's note for step i (0-based), typed while paused. */
+  note(i: number): string {
+    return this.notes[i] ?? '';
+  }
+  setNote(i: number, text: string): void {
+    if (i >= 0 && i < this.steps.length) this.notes[i] = text;
+  }
+
   stepCount(): number {
     return this.steps.length;
   }
@@ -127,7 +137,8 @@ export class Recorder {
           const ops = [...this.ops].sort((a, b) => a.t - b.t); // stable: same-time ops keep their order
           const steps = this.steps.filter((s) => s === 0 || s < duration); // no empty last step
           this.set(asked ? 'idle' : 'interrupted');
-          resolve({ ops, audio, duration, steps });
+          const notes = steps.map((_, i) => (this.notes[i] ?? '').trim());
+          resolve({ ops, audio, duration, steps, notes });
         },
         { once: true },
       );
