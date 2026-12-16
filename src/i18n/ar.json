@@ -39,7 +39,6 @@
   "replay.play": "تشغيل",
   "replay.pause": "إيقاف مؤقت",
   "replay.position": "الموضع في الدرس",
-  "replay.voiceSize": "الصوت: {size} ميغابايت",
   "player.step": "الخطوة {n} من {m}",
   "player.stepDone": "نهاية الخطوة {n} من {m}",
   "player.hearAgain": "استمع مجددًا",
@@ -105,5 +104,7 @@
   "studio.noteHelp": "اختياري. سطر قصير يقرؤه التلاميذ تحت السبورة، مثل «اطرح 3 من الطرفين».",
   "studio.noteDone": "تم",
   "save.lastNote": "ملاحظة للخطوة الأخيرة (اختياري)",
-  "save.note": "ملاحظة تحت السبورة (اختياري)"
+  "save.note": "ملاحظة تحت السبورة (اختياري)",
+  "library.videoCompare": "كفيديو بدقة 360p، ستكون هذه الدروس حوالي {size} ميغابايت.",
+  "save.size": "هذا الدرس: حوالي {size} ميغابايت. كفيديو 360p: حوالي {video} ميغابايت."
 }

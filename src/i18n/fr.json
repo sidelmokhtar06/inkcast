@@ -39,7 +39,6 @@
   "replay.play": "Lecture",
   "replay.pause": "Pause",
   "replay.position": "Position dans la leçon",
-  "replay.voiceSize": "Voix : {size} Mo",
   "player.step": "Étape {n} sur {m}",
   "player.stepDone": "Fin de l’étape {n} sur {m}",
   "player.hearAgain": "Réécouter",
@@ -105,5 +104,7 @@
   "studio.noteHelp": "Facultatif. Une ligne courte que les élèves lisent sous le tableau, par ex. « Soustraire 3 des deux côtés ».",
   "studio.noteDone": "OK",
   "save.lastNote": "Note pour la dernière étape (facultatif)",
-  "save.note": "Note sous le tableau (facultatif)"
+  "save.note": "Note sous le tableau (facultatif)",
+  "library.videoCompare": "En vidéo 360p, ces leçons feraient environ {size} Mo.",
+  "save.size": "Cette leçon : environ {size} Mo. En vidéo 360p : environ {video} Mo."
 }

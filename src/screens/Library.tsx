@@ -8,6 +8,7 @@ import { addSampleOnce } from '../store/sample';
 import { Icon } from '../ui/Icon';
 import { LangSwitch } from '../ui/LangSwitch';
 import { shareLesson } from '../ui/share';
+import { mb, videoMb } from '../ui/size';
 import { canInstall, install, isApple, isInstalled, subscribeInstall } from '../ui/install';
 
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight';
@@ -88,6 +89,12 @@ export function Library(props: { onRecord: () => void; onOpen: (id: string) => P
         <LangSwitch />
       </div>
       <p class="mt-1 text-muted">{fill(t('library.storage'), { size: totalMb })}</p>
+      {/* The pitch, shown where it's true: these same lessons as video. */}
+      {items && items.length > 0 && (
+        <p class="text-muted">
+          {fill(t('library.videoCompare'), { size: mb(videoMb(items.reduce((sum, i) => sum + i.manifest.duration, 0))) })}
+        </p>
+      )}
 
       <div class="mt-6 flex flex-col gap-3 sm:flex-row">
         <button

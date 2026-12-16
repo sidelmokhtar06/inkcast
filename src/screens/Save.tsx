@@ -4,6 +4,7 @@ import { SUBJECTS, type Subject } from '../engine/format/types';
 import type { Take } from '../engine/recorder';
 import { VOICE_LANGS, currentLang, fill, t } from '../i18n';
 import { saveLesson } from '../store/db';
+import { mb, videoMb } from '../ui/size';
 
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight';
 const CHIP = `h-11 rounded-full px-4 font-semibold bg-paper aria-pressed:bg-navy aria-pressed:text-paper ${FOCUS}`;
@@ -76,7 +77,10 @@ export function Save(props: { take: Take; onSaved: () => void; onDiscard: () => 
   return (
     <main class="mx-auto min-h-dvh max-w-xl bg-desk px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))]">
       <h1 class="text-3xl font-semibold">{t('save.title')}</h1>
-      <p class="mt-1 text-muted">{fill(t('replay.voiceSize'), { size: (props.take.audio.size / 1_000_000).toFixed(2) })}</p>
+      {/* The voice is nearly all of a lesson's size; the ink adds a few KB. */}
+      <p class="mt-1 text-muted">
+        {fill(t('save.size'), { size: mb(props.take.audio.size / 1_000_000), video: mb(videoMb(props.take.duration)) })}
+      </p>
 
       <form class="mt-6 flex flex-col gap-6" onSubmit={onSubmit}>
         <label class="flex flex-col gap-2">

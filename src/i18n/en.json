@@ -39,7 +39,6 @@
   "replay.play": "Play",
   "replay.pause": "Pause",
   "replay.position": "Position in the lesson",
-  "replay.voiceSize": "Voice: {size} MB",
   "player.step": "Step {n} of {m}",
   "player.stepDone": "End of step {n} of {m}",
   "player.hearAgain": "Hear again",
@@ -105,5 +104,7 @@
   "studio.noteHelp": "Optional. One short line students read under the board, e.g. “Subtract 3 from both sides”.",
   "studio.noteDone": "Done",
   "save.lastNote": "Note for the last step (optional)",
-  "save.note": "Note under the board (optional)"
+  "save.note": "Note under the board (optional)",
+  "library.videoCompare": "As 360p video, these lessons would be about {size} MB.",
+  "save.size": "This lesson: about {size} MB. As 360p video: about {video} MB."
 }
